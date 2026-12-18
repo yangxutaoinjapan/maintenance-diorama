@@ -17,6 +17,7 @@ import { renderPage } from "./render";
 
 export interface Env {
   MAINTENANCE?: string; // "on" serves the maintenance page; anything else passes through
+  MAINTENANCE_FROM?: string; // ISO time the window started (drives how far the tower is built)
   MAINTENANCE_UNTIL?: string; // ISO time the window is expected to end
 }
 
@@ -56,6 +57,7 @@ export default {
       acceptLanguage: req.headers.get("accept-language") || "",
       lang: url.searchParams.get("lang"),
       until,
+      from: env.MAINTENANCE_FROM || config.from,
       sceneSrc: `${SCENE_PATH}?v=${(SCENE as string).length}`,
     });
     return new Response(html, { status: 503, headers: { ...headers, "content-type": "text/html; charset=utf-8" } });

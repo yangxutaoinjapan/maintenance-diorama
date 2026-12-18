@@ -34,6 +34,7 @@ export interface Service {
 
 export interface Config {
   passHosts: string[];
+  from?: string; // ISO start of the window; the tower is built from here to `until`
   until: string;
   timeZone: { id: string; label: string };
   defaultLanguage: string;

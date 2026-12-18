@@ -3,7 +3,8 @@
 [English](README.md) · **日本語** · [简体中文](README.zh-CN.md)
 
 Cloudflare Worker で配信する、映画のワンシーンのようなメンテナンスページです。
-雨の夜、日本の街角にある工事現場をトゥーン調の three.js ジオラマで描き、
+雨の夜の街区で、メンテナンスの進みに合わせて 40 階建てのオフィスビルが
+建ち上がっていく様子をトゥーン調の three.js ジオラマで描き、
 ブランド名、現在時刻、終了予定とカウントダウン、そして基盤を支えるサービスの
 アイコンを重ねて表示します。
 
@@ -21,8 +22,11 @@ Cloudflare Worker で配信する、映画のワンシーンのようなメン�
 - **多言語対応。** 日本語、英語、簡体字・繁体字中国語、韓国語、スペイン語、
   フランス語、ドイツ語を同梱。`Accept-Language` で自動選択し、ページ内の
   メニュー（`?lang=`）で切り替えられます。言語は設定で追加できます。
-- **静かに動く。** 雨、波紋、水たまりの映り込み、セグメントを吊り下ろす
-  クレーン、信号、ちらつく看板、そして四季（桜、夏の雨、紅葉、雪）。
+- **待つほど高くなる。** 開始からビルが 1 フロアずつ伸び、終了予定で上棟します。
+  延長になると同じ速さで街区の仕上げが進みます。クレーンの解体、ビル前の広場、
+  周りの古い家々の公園化、そして外観のライトアップ。
+- **静かに動く。** 雨、ビルとともに伸びるタワークレーン、溶接の火花、車と信号、
+  そして四季（桜、夏の雨、紅葉、雪）。
   ドラッグで回転、スクロールで拡大。
 - **壊れにくい。** 文章は本物の HTML なので、WebGL や JavaScript がなくても
   読めます。`prefers-reduced-motion` に従い、JSON クライアントや GET 以外の
@@ -79,7 +83,8 @@ MAINTENANCE_CONFIG=../ops/maintenance.config.json npm run on
 | `worker.name` | Worker のスクリプト名 |
 | `routes` | `[{ pattern, zone }]`。切り替えの対象になる Worker ルート |
 | `passHosts` | メンテナンス表示を通さないホスト（アクセス制御付きの管理画面など） |
-| `until` | 終了予定（ISO 8601, UTC）。カウントダウンと `Retry-After` に使います |
+| `from` | 開始時刻（任意、ISO 8601, UTC）。ビルは `from` から `until` にかけて建ちます。省略すると訪問者ごとに初めて開いた時刻から数えます |
+| `until` | 終了予定（ISO 8601, UTC）。カウントダウン、`Retry-After`、上棟のタイミングに使います |
 | `timeZone` | `{ id, label }`。例：`{ "id": "Asia/Tokyo", "label": "JST" }` |
 | `defaultLanguage` | 訪問者の言語が設定にないときの言語 |
 | `sites` | `[{ hosts, brand }]`。ホストごとのブランド名（`*.example.com` 可） |
@@ -94,13 +99,13 @@ MAINTENANCE_CONFIG=../ops/maintenance.config.json npm run on
 ジオラマの告示板は日本の街角なので日本語のままにしています。`notice` を書き換えれば
 自由に変えられます。
 
-終了予定は Worker 変数 `MAINTENANCE_UNTIL` でも上書きできます。
+終了予定は Worker 変数 `MAINTENANCE_UNTIL`、開始時刻は `MAINTENANCE_FROM` でも上書きできます。
 
 ## プレビュー
 
 `npm run preview -- <ホスト> <言語>` で、ホストと言語を指定して描画します。
 プレビューでも本番でも、`?season=spring|summer|autumn|winter` で季節を、
-`?still=1` で自動回転の停止を指定できます。
+`?still=1` で自動回転の停止、`?progress=0.5` で工事の段階（0〜1 がビル、1〜2 が延長後の仕上げ）を指定できます。
 
 ## クレジット
 
