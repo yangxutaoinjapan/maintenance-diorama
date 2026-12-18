@@ -11,10 +11,12 @@ const lang = process.argv[3] || config.defaultLanguage;
 const r = await build({ entryPoints: ["src/render.ts"], bundle: true, format: "esm", platform: "node", write: false, loader: { ".html": "text" }, logLevel: "warning" });
 const { renderPage } = await import(`data:text/javascript;base64,${Buffer.from(r.outputFiles[0].text).toString("base64")}`);
 
-// a window that ends 5h42m from now, so the countdown has something to show
+// an 8-hour window that ends 5h42m from now, so the countdown has something
+// to show and the tower is about a third built
 const until = new Date(Date.now() + (5 * 60 + 42) * 60e3).toISOString();
+const from = new Date(Date.now() - (2 * 60 + 18) * 60e3).toISOString();
 const scene = readFileSync("dist/scene.bundle.txt", "utf8").replace(/<\/script/gi, "<\\/script");
-const html = renderPage({ config, host, acceptLanguage: lang, until, sceneSrc: "__SCENE__" })
+const html = renderPage({ config, host, acceptLanguage: lang, until, from, sceneSrc: "__SCENE__" })
   .replace(/<meta http-equiv="refresh"[^>]*>\n/, "")
   .replace('<script type="module" src="__SCENE__"></script>', () => `<script type="module">${scene}</script>`);
 writeFileSync("dist/preview.html", html);

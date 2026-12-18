@@ -16,6 +16,7 @@
   "passHosts": [
     "admin.example.com"
   ],
+  "from": "2026-10-01T01:00:00Z",
   "until": "2026-10-01T09:00:00Z",
   "timeZone": {
     "id": "Asia/Tokyo",

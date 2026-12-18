@@ -3,8 +3,9 @@
 **English** · [日本語](README.ja.md) · [简体中文](README.zh-CN.md)
 
 A cinematic maintenance page served from a Cloudflare Worker. The page is a
-toon-shaded three.js diorama of a rainy-night Japanese street-corner
-construction site, framed like a film still: your brand, a live clock, the
+toon-shaded three.js diorama of a city block on a rainy night where a
+40-floor office tower goes up as the maintenance window runs, framed like a
+film still: your brand, a live clock, the
 expected end with a countdown, and a strip of the services your platform runs.
 
 ![The diorama through the four seasons](docs/seasons.gif)
@@ -22,9 +23,14 @@ expected end with a countdown, and a strip of the services your platform runs.
   Korean, Spanish, French and German out of the box, picked from
   `Accept-Language`, switchable in the page (`?lang=`), and extensible in the
   config.
-- **Alive, but calm.** Rain, ripples and puddle reflections, a crane lowering a
-  segment, traffic lights, flickering signs, and a four-season cycle (cherry
-  blossom, summer rain, autumn leaves, snow). Drag to orbit, scroll to zoom.
+- **Built while you wait.** The tower rises floor by floor from the start of
+  the window and tops out at the expected end. If the work runs over, the
+  overtime finishes the block at the same pace: the cranes come down, the
+  forecourt is laid, the old houses around it become parks, and the facade
+  lights come on.
+- **Alive, but calm.** Rain, climbing tower cranes, welding sparks, traffic and
+  signals, and a four-season cycle (cherry blossom, summer rain, autumn
+  leaves, snow). Drag to orbit, scroll to zoom.
 - **Graceful.** The text is real HTML: it reads without WebGL or JavaScript,
   respects `prefers-reduced-motion`, and JSON clients and non-GET requests get
   a JSON 503.
@@ -81,7 +87,8 @@ the generated file.
 | `worker.name` | Worker script name |
 | `routes` | `[{ pattern, zone }]` Worker routes: the hostnames the switch covers |
 | `passHosts` | Hostnames that bypass the page, e.g. an admin console behind an access proxy |
-| `until` | Expected end, ISO 8601 (UTC); drives the countdown and `Retry-After` |
+| `from` | Optional start, ISO 8601 (UTC); the tower is built from `from` to `until`. Without it, each visitor's tower starts when they first open the page |
+| `until` | Expected end, ISO 8601 (UTC); drives the countdown, `Retry-After` and when the tower tops out |
 | `timeZone` | `{ id, label }`, e.g. `{ "id": "Asia/Tokyo", "label": "JST" }` for the clock and dates |
 | `defaultLanguage` | Language used when the visitor's language is not configured |
 | `sites` | `[{ hosts, brand }]`: the brand shown for each host (`*.example.com` wildcards) |
@@ -97,13 +104,15 @@ The notice board in the scene stays Japanese by design: it is a Japanese street.
 Change `notice` to write your own.
 
 The expected end can also be moved without editing the config by setting the
-Worker variable `MAINTENANCE_UNTIL`.
+Worker variable `MAINTENANCE_UNTIL`, and the start by `MAINTENANCE_FROM`.
 
 ## Preview options
 
 `npm run preview -- <host> <language>` renders the page for one host and
 language. In the preview or on the live page, add `?season=spring|summer|autumn|winter`
-to start in a season and `?still=1` to stop the slow auto-orbit.
+to start in a season, `?still=1` to stop the slow auto-orbit, and
+`?progress=0.5` to see a stage of the build (0 to 1 is the tower, 1 to 2 the
+overtime).
 
 ## Project layout
 

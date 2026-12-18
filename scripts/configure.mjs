@@ -1,6 +1,6 @@
 // Reads the operator's config and writes what the Worker is built from:
 //   dist/config.json  page text, sites, pass-through hosts, resolved service icons
-//   wrangler.toml     Worker name, routes and MAINTENANCE_UNTIL (generated; not committed)
+//   wrangler.toml     Worker name, routes, MAINTENANCE_FROM and MAINTENANCE_UNTIL (generated; not committed)
 //
 // The on/off switch, the MAINTENANCE variable, is deliberately not written here:
 // keep_vars leaves the value set in the dashboard (or by `npm run on|off`)
@@ -23,6 +23,8 @@ if (!Array.isArray(cfg.sites) || !cfg.sites.length || !cfg.sites.every((s) => st
 if (!str(cfg.timeZone?.id) || !str(cfg.timeZone?.label)) fail("timeZone needs id (IANA) and label");
 try { new Intl.DateTimeFormat("en", { timeZone: cfg.timeZone.id }); } catch { fail(`unknown time zone ${cfg.timeZone.id}`); }
 if (cfg.until && isNaN(Date.parse(cfg.until))) fail("until must be an ISO 8601 time");
+if (cfg.from && isNaN(Date.parse(cfg.from))) fail("from must be an ISO 8601 time");
+if (cfg.from && cfg.until && Date.parse(cfg.from) >= Date.parse(cfg.until)) fail("from must be before until");
 const copyKeys = ["title", "status", "eyebrow", "headline", "body", "etaLabel", "soon", "left", "services", "hint"];
 for (const [lang, c] of Object.entries(cfg.copy || {})) for (const k of copyKeys) if (!str(c[k])) fail(`copy.${lang}.${k} is required`);
 if (!cfg.copy?.[cfg.defaultLanguage]) fail("defaultLanguage must be one of the copy languages");
@@ -38,7 +40,7 @@ const services = (cfg.services || []).map(({ icon, name }) => {
 
 mkdirSync("dist", { recursive: true });
 const out = {
-  passHosts: cfg.passHosts || [], until: cfg.until || "", timeZone: cfg.timeZone, defaultLanguage: cfg.defaultLanguage,
+  passHosts: cfg.passHosts || [], from: cfg.from || "", until: cfg.until || "", timeZone: cfg.timeZone, defaultLanguage: cfg.defaultLanguage,
   sites: cfg.sites, copy: cfg.copy, notice: cfg.notice, services,
 };
 writeFileSync("dist/config.json", JSON.stringify(out, null, 2) + "\n");
@@ -60,6 +62,7 @@ ${cfg.routes.map((r) => `  { pattern = ${q(r.pattern)}, zone_name = ${q(r.zone)}
 command = "npm run build"
 
 [vars]
+MAINTENANCE_FROM = ${q(cfg.from || "")}
 MAINTENANCE_UNTIL = ${q(cfg.until || "")}
 `);
 console.log(`configured from ${resolve(path)}: ${cfg.routes.length} route(s), ${services.length} service icon(s)`);

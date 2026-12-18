@@ -62,15 +62,17 @@ export interface RenderInput {
   acceptLanguage: string;
   lang?: string | null; // ?lang= from the URL
   until?: string; // overrides config.until (Worker variable MAINTENANCE_UNTIL)
+  from?: string; // overrides config.from (Worker variable MAINTENANCE_FROM)
   sceneSrc: string;
 }
 
-export function renderPage({ config, host, acceptLanguage, lang: explicit, until, sceneSrc }: RenderInput): string {
+export function renderPage({ config, host, acceptLanguage, lang: explicit, until, from, sceneSrc }: RenderInput): string {
   const site = config.sites.find((s) => s.hosts.some((p) => hostMatches(host, p))) ?? config.sites[0];
   const brand = site.brand;
   const lang = pickLang(config, acceptLanguage, explicit);
   const c: Copy = config.copy[lang];
   const end = until || config.until;
+  const begin = from || config.from || "";
   const tz = config.timeZone;
   const endText = end ? pageDate(end, tz.id, lang) : null;
   const noticeEnd = end ? noticeDate(end, tz.id) : null;
@@ -93,6 +95,7 @@ export function renderPage({ config, host, acceptLanguage, lang: explicit, until
   const vars: Record<string, string> = {
     LANG: esc(lang),
     UNTIL_ISO: esc(endText ? end : ""),
+    FROM_ISO: esc(begin && !isNaN(new Date(begin).getTime()) ? begin : ""),
     TITLE: esc(`${c.title} — ${brand}`),
     WORDMARK: esc(brand),
     STATUS: esc(c.status),
