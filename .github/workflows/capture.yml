@@ -43,3 +43,24 @@ jobs:
           name: frames-${{ matrix.shard }}
           path: frames/
           if-no-files-found: ignore
+
+  # puts all frames on a throwaway branch, capture-frames/<run id>, so they can
+  # be fetched with git as well as downloaded from the run page
+  collect:
+    needs: capture
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: frames-*
+          merge-multiple: true
+          path: frames
+      - name: Push the frames to capture-frames/${{ github.run_id }}
+        run: |
+          cd frames
+          git init -q -b frames
+          git -c user.name=github-actions -c user.email=github-actions@users.noreply.github.com add -A
+          git -c user.name=github-actions -c user.email=github-actions@users.noreply.github.com commit -q -m "capture frames from run ${{ github.run_id }}"
+          git push -q "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" "frames:refs/heads/capture-frames/${{ github.run_id }}"
