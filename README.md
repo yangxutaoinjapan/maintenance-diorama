@@ -8,6 +8,10 @@ toon-shaded three.js diorama of a city block on a rainy night where a
 film still: your brand, a live clock, the expected end with a countdown, and a
 strip of the services your platform runs.
 
+![The tower going up from an empty site to the finished block, through the four seasons](docs/tower.gif)
+
+![The full page, part-way through the build](docs/screenshot.png)
+
 - **Served from the edge, switched by one variable.** The Worker stays on your
   routes. With `MAINTENANCE=on` every configured hostname gets the page (HTTP
   503 with `Retry-After`); otherwise requests pass straight through to your
@@ -132,6 +136,7 @@ src/render.ts        renders the page (shared by the Worker and the preview)
 src/index.ts         the Worker
 scripts/configure.mjs  config -> dist/config.json + wrangler.toml
 scripts/preview.mjs    single-file preview
+scripts/capture.mjs    README pictures (run by .github/workflows/capture.yml)
 ```
 
 ## Changes in 2.0

@@ -6,6 +6,10 @@
 微缩模型：雨夜里的一个街区，一栋 40 层写字楼随着维护时间一层层盖起来。四周像电影画面一样叠加品牌名、实时时钟、
 预计恢复时间与倒计时，以及支撑你平台的服务图标。
 
+![从空地到街区完工、四季轮转中盖起来的大楼](docs/tower.gif)
+
+![施工中的完整页面](docs/screenshot.png)
+
 - **从边缘提供，一个变量切换。** Worker 常驻在路由上：`MAINTENANCE=on` 时配置里的
   所有域名都显示维护页（HTTP 503 并带 `Retry-After`），否则请求原样转发到源站。
   在 Cloudflare 面板上几秒即可切换。源站、网关或隧道宕机时页面照常显示。
@@ -109,6 +113,7 @@ src/render.ts        渲染页面（Worker 和预览共用）
 src/index.ts         Worker
 scripts/configure.mjs  配置 -> dist/config.json 和 wrangler.toml
 scripts/preview.mjs    单文件预览
+scripts/capture.mjs    渲染 README 图片（由 .github/workflows/capture.yml 运行）
 ```
 
 ## 2.0 的变化

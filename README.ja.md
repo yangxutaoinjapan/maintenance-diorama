@@ -8,6 +8,10 @@ Cloudflare Worker で配信する、映画のワンシーンのようなメン�
 ブランド名、現在時刻、終了予定とカウントダウン、そして基盤を支えるサービスの
 アイコンを重ねて表示します。
 
+![更地から街区の完成まで、四季をめぐりながら建ち上がるビル](docs/tower.gif)
+
+![工事途中のページ全体](docs/screenshot.png)
+
 - **エッジから配信、切り替えは変数ひとつ。** Worker はルートに常駐し、
   `MAINTENANCE=on` のときだけ設定したすべてのホストがメンテナンス表示（HTTP 503
   と `Retry-After`）になります。それ以外はリクエストをそのままオリジンへ通します。
@@ -125,6 +129,7 @@ src/render.ts        ページを描画（Worker とプレビューで共用）
 src/index.ts         Worker
 scripts/configure.mjs  設定 -> dist/config.json と wrangler.toml
 scripts/preview.mjs    1 ファイルのプレビュー
+scripts/capture.mjs    README の画像を描画（.github/workflows/capture.yml で実行）
 ```
 
 ## 2.0 の変更点
