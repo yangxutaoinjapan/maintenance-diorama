@@ -24,7 +24,7 @@ const browser = await chromium.launch({
 });
 const page = await browser.newPage({ viewport: { width: W, height: H }, deviceScaleFactor: 1 });
 page.on("console", (m) => { if (m.type() === "error") console.log("page error:", m.text()); });
-page.on("pageerror", (e) => console.log("page exception:", e.message));
+page.on("pageerror", (e) => console.log("page exception:", e.stack || e.message));
 mkdirSync("frames", { recursive: true });
 
 // wait until the scene has drawn enough frames for the camera to settle on the new framing
@@ -46,8 +46,10 @@ async function shot(query, file) {
 
 if (SHARD === 0) await shot("progress=0.6&season=spring&still=1", "frames/screenshot.png");
 const SEASONS = ["spring", "summer", "autumn", "winter"];
-for (let i = SHARD; i <= STEPS; i += SHARDS) {
-  const p = (2 * i) / STEPS, season = SEASONS[Math.min(3, Math.floor(p / 0.5))];
+// CAPTURE_PROGRESS="0.25,1.5" renders just those stages
+const list = process.env.CAPTURE_PROGRESS ? process.env.CAPTURE_PROGRESS.split(",").map(Number) : Array.from({ length: STEPS + 1 }, (_, i) => (2 * i) / STEPS);
+for (let i = SHARD; i < list.length; i += SHARDS) {
+  const p = list[i], season = SEASONS[Math.min(3, Math.floor(p / 0.5))];
   await shot(`progress=${p.toFixed(4)}&season=${season}&still=1`, `frames/${String(i).padStart(2, "0")}-${p.toFixed(3)}-${season}.png`);
 }
 

@@ -29,6 +29,8 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npm run build && npm run preview
+      # the page text is Japanese by default; the runner has no CJK fonts
+      - run: sudo apt-get update -q && sudo apt-get install -y -q fonts-noto-cjk
       # Playwright only drives the Chrome that the runner already has
       - run: npm install --no-save playwright@1
         env:
@@ -37,6 +39,7 @@ jobs:
         env:
           CAPTURE_SHARDS: "3"
           CAPTURE_SHARD: ${{ matrix.shard }}
+          CAPTURE_PROGRESS: "0.1875,0.25,0.6"
       - uses: actions/upload-artifact@v4
         if: always()
         with:
