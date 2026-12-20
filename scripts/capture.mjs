@@ -1,0 +1,53 @@
+// Renders README pictures of the scene from dist/preview.html in headless Chrome:
+//   frames/NN-<progress>-<season>.png   the build from an empty site to the finished block,
+//                                       one season per quarter (spring, summer, autumn, winter)
+//   frames/screenshot.png               the full page, part-way through the build
+// Run after `npm run build && npm run preview`. Needs Playwright and an installed
+// Chrome (the GitHub runner has one); .github/workflows/capture.yml runs it.
+// The GIF is put together from the frames afterwards (see the workflow).
+import { chromium } from "playwright";
+import { createServer } from "node:http";
+import { mkdirSync, readFileSync } from "node:fs";
+
+const W = Number(process.env.CAPTURE_WIDTH || 1280), H = Number(process.env.CAPTURE_HEIGHT || 720);
+const STEPS = Number(process.env.CAPTURE_STEPS || 32); // frames from progress 0 to 2
+const html = readFileSync("dist/preview.html");
+const server = createServer((req, res) => { res.writeHead(200, { "content-type": "text/html; charset=utf-8" }); res.end(html); });
+await new Promise((ok) => server.listen(0, "127.0.0.1", ok));
+const base = `http://127.0.0.1:${server.address().port}/preview.html`;
+
+const browser = await chromium.launch({
+  channel: process.env.CAPTURE_CHANNEL || "chrome",
+  args: ["--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist"],
+});
+const page = await browser.newPage({ viewport: { width: W, height: H }, deviceScaleFactor: 1 });
+page.on("console", (m) => { if (m.type() === "error") console.log("page error:", m.text()); });
+page.on("pageerror", (e) => console.log("page exception:", e.message));
+mkdirSync("frames", { recursive: true });
+
+// wait until the scene has drawn enough frames for the camera to settle on the new framing
+async function settle(frames, minMs) {
+  const t0 = Date.now();
+  await page.waitForFunction(() => document.documentElement.classList.contains("ready"));
+  await page.evaluate((n) => new Promise((ok) => { let k = 0; const step = () => (++k >= n ? ok() : requestAnimationFrame(step)); requestAnimationFrame(step); }), frames);
+  const left = minMs - (Date.now() - t0);
+  if (left > 0) await page.waitForTimeout(left);
+}
+
+async function shot(query, file) {
+  const t0 = Date.now();
+  await page.goto(`${base}?${query}`, { waitUntil: "load" });
+  await settle(90, 6000);
+  await page.screenshot({ path: file });
+  console.log(`${file}  ?${query}  ${((Date.now() - t0) / 1000).toFixed(1)}s`);
+}
+
+const SEASONS = ["spring", "summer", "autumn", "winter"];
+for (let i = 0; i <= STEPS; i++) {
+  const p = (2 * i) / STEPS, season = SEASONS[Math.min(3, Math.floor(p / 0.5))];
+  await shot(`progress=${p.toFixed(4)}&season=${season}&still=1`, `frames/${String(i).padStart(2, "0")}-${p.toFixed(3)}-${season}.png`);
+}
+await shot("progress=0.6&season=spring&still=1", "frames/screenshot.png");
+
+await browser.close();
+server.close();

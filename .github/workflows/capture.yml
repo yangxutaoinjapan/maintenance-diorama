@@ -1,0 +1,36 @@
+name: capture
+
+# Renders the README pictures (scripts/capture.mjs) in headless Chrome and
+# uploads the frames. Runs by hand from the Actions tab, and on pull requests
+# that change the capture itself.
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - scripts/capture.mjs
+      - .github/workflows/capture.yml
+
+permissions:
+  contents: read
+
+jobs:
+  capture:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run build && npm run preview
+      # Playwright only drives the Chrome that the runner already has
+      - run: npm install --no-save playwright@1
+        env:
+          PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD: "1"
+      - run: node scripts/capture.mjs
+      - uses: actions/upload-artifact@v4
+        with:
+          name: frames
+          path: frames/
