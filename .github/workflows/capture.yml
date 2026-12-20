@@ -1,0 +1,63 @@
+name: capture
+
+# Renders the README pictures (scripts/capture.mjs) in headless Chrome and
+# uploads the frames. Run it by hand from the Actions tab.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  capture:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    # software WebGL is slow (about a minute a frame), so three jobs share the frames
+    strategy:
+      matrix:
+        shard: [0, 1, 2]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run build && npm run preview
+      # the page text is Japanese by default; the runner has no CJK fonts
+      - run: sudo apt-get update -q && sudo apt-get install -y -q fonts-noto-cjk
+      # Playwright only drives the Chrome that the runner already has
+      - run: npm install --no-save playwright@1
+        env:
+          PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD: "1"
+      - run: node scripts/capture.mjs
+        env:
+          CAPTURE_SHARDS: "3"
+          CAPTURE_SHARD: ${{ matrix.shard }}
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: frames-${{ matrix.shard }}
+          path: frames/
+          if-no-files-found: ignore
+
+  # puts all frames on a throwaway branch, capture-frames/<run id>, so they can
+  # be fetched with git as well as downloaded from the run page
+  collect:
+    needs: capture
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: frames-*
+          merge-multiple: true
+          path: frames
+      - name: Push the frames to capture-frames/${{ github.run_id }}
+        run: |
+          cd frames
+          git init -q -b frames
+          git -c user.name=github-actions -c user.email=github-actions@users.noreply.github.com add -A
+          git -c user.name=github-actions -c user.email=github-actions@users.noreply.github.com commit -q -m "capture frames from run ${{ github.run_id }}"
+          git push -q "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" "frames:refs/heads/capture-frames/${{ github.run_id }}"

@@ -8,9 +8,9 @@ Cloudflare Worker で配信する、映画のワンシーンのようなメン�
 ブランド名、現在時刻、終了予定とカウントダウン、そして基盤を支えるサービスの
 アイコンを重ねて表示します。
 
-![四季をめぐるジオラマ](docs/seasons.gif)
+![更地から街区の完成まで、四季をめぐりながら建ち上がるビル](docs/tower.gif)
 
-![ページ全体](docs/screenshot.png)
+![工事途中のページ全体](docs/screenshot.png)
 
 - **エッジから配信、切り替えは変数ひとつ。** Worker はルートに常駐し、
   `MAINTENANCE=on` のときだけ設定したすべてのホストがメンテナンス表示（HTTP 503
@@ -83,21 +83,21 @@ MAINTENANCE_CONFIG=../ops/maintenance.config.json npm run on
 | `worker.name` | Worker のスクリプト名 |
 | `routes` | `[{ pattern, zone }]`。切り替えの対象になる Worker ルート |
 | `passHosts` | メンテナンス表示を通さないホスト（アクセス制御付きの管理画面など） |
-| `from` | 開始時刻（任意、ISO 8601, UTC）。ビルは `from` から `until` にかけて建ちます。省略すると訪問者ごとに初めて開いた時刻から数えます |
+| `from` | 開始時刻（任意、ISO 8601, UTC）。ビルは `from` から `until` にかけて建ちます。省略すると訪問者ごとに初めて開いた時刻から数えます。ただし開始は `until` の 1 時間前より遅くならないので、終了間際に開くと途中まで建った状態から始まります |
 | `until` | 終了予定（ISO 8601, UTC）。カウントダウン、`Retry-After`、上棟のタイミングに使います |
 | `timeZone` | `{ id, label }`。例：`{ "id": "Asia/Tokyo", "label": "JST" }` |
 | `defaultLanguage` | 訪問者の言語が設定にないときの言語 |
 | `sites` | `[{ hosts, brand }]`。ホストごとのブランド名（`*.example.com` 可） |
 | `copy` | 言語ごとの文言：`label`、`title`、`status`、`eyebrow`、`headline`（`\n` で改行）、`body`、`etaLabel`（`{tz}`）、`soon`、`left`、`services`、`hint` |
-| `notice` | ジオラマ内の告示板の文言。`{brand}` と `{end}` が置き換わります。`address` は電柱の住所表示 |
+| `notice` | 街角の告示板の文言：`title`、`subject`、`lines`、`eta`、`etaUnknown`、`owner`、`site`。`{brand}` と `{end}` が置き換わります。`address` は 1.x の電柱の住所表示で、2.0 では表示されません（書いてあっても問題ありません） |
 | `services` | `[{ icon, name }]`。`icon` は [Simple Icons](https://simpleicons.org) のスラッグ |
 
 言語を追加するには、BCP 47 のタグ（`pt-BR`、`it` など）をキーにして `copy` に
 項目を足します。日付は ja・zh・ko・en は専用の書式、それ以外は
 `Intl.DateTimeFormat` で表示します。
 
-ジオラマの告示板は日本の街角なので日本語のままにしています。`notice` を書き換えれば
-自由に変えられます。
+ジオラマは古い木造の家や商店に囲まれた日本の街区なので、告示板は日本語のままに
+しています。`notice` を書き換えれば自由に変えられます。
 
 終了予定は Worker 変数 `MAINTENANCE_UNTIL`、開始時刻は `MAINTENANCE_FROM` でも上書きできます。
 
@@ -106,6 +106,40 @@ MAINTENANCE_CONFIG=../ops/maintenance.config.json npm run on
 `npm run preview -- <ホスト> <言語>` で、ホストと言語を指定して描画します。
 プレビューでも本番でも、`?season=spring|summer|autumn|winter` で季節を、
 `?still=1` で自動回転の停止、`?progress=0.5` で工事の段階（0〜1 がビル、1〜2 が延長後の仕上げ）を指定できます。
+プレビュー自体は「2 時間 18 分前に始まった 8 時間の工事」として描くので、
+`?progress` なしではビルが 3 分の 1 弱まで建った状態になります。
+
+| `progress` | 見えるもの |
+|---|---|
+| `0` | 更地：仮囲い、2 基のタワークレーン、現場事務所、周りを囲む古い家と商店 |
+| `0.5` | 20 階：最上部は安全ネットの中の鉄骨、その下にガラスと明かりの入ったフロア |
+| `1` | 上棟：ガラスの行灯のような頂部、航空障害灯、「祝 上棟」の幕、クレーンの旗 |
+| `1.17` | クレーン、仮囲い、現場事務所が撤去され、池と庇と銘板のある前庭ができる |
+| `1.17`〜`1.83` | 古い家がエリアごとに取り壊され公園になる：桜の芝生、児童遊園、日本庭園、銀杏並木 |
+| `2` | すべて完成、外観のライトアップ |
+
+## ファイル構成
+
+```
+scene/diorama.js     入口：工事の進み具合を計算してシーンを起動
+scene/tower.js       three.js のシーン本体：街区、ビル、延長後の仕上げ、四季
+scene/overlay.js     サービスの帯、時計、カウントダウン、フィルムグレイン
+src/page.html        ページのテンプレート
+src/render.ts        ページを描画（Worker とプレビューで共用）
+src/index.ts         Worker
+scripts/configure.mjs  設定 -> dist/config.json と wrangler.toml
+scripts/preview.mjs    1 ファイルのプレビュー
+scripts/capture.mjs    README の画像を描画（.github/workflows/capture.yml で実行）
+```
+
+## 2.0 の変更点
+
+- 1.x の雨の街角は、街区全体と、メンテナンスの進みに合わせて建つ 40 階建てのビルに
+  置き換わりました。延長になると周りの仕上げが進みます。
+- 開始時刻を指定できるようになりました：設定の `from`、または Worker 変数
+  `MAINTENANCE_FROM`。省略すると訪問者ごとに初めて開いた時刻から数えます（`until` の 1 時間前より遅くはなりません）。
+- プレビュー用に `?progress=0..2` を追加しました。
+- `notice.address` は表示されなくなりました。1.x の設定はそのまま使えます。
 
 ## クレジット
 

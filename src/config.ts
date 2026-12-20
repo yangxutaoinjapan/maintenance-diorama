@@ -23,7 +23,7 @@ export interface Notice {
   etaUnknown: string;
   owner: string;
   site: string;
-  address?: string; // plate on the utility poles, e.g. "本町 3-2"
+  address?: string; // 1.x: plate on the street's utility poles; no longer shown
 }
 
 export interface Service {
