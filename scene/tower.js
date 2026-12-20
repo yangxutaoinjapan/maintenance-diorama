@@ -211,13 +211,12 @@ export function startTower({ canvas, notice, small = false, still = false, seaso
   // facade textures: 16 bays of 1.6 units (3.2 m) per 1024 px; a curtain-wall unit is half a bay
   const BAYS = 16, TEX_W = BAYS * 1.6, VISION = 0.84; // vision glass over the top 84% of a floor, spandrel below
   const facadeTex = (seed, paint) => repeatTex(canvasTex(1024, 64, (g, w, h) => paint(g, w, h, rnd(seed), w / BAYS)));
-  const glassT = facadeTex(1, (g, w, h, r, cw) => {
-    const gr = g.createLinearGradient(0, 0, 0, h * VISION); gr.addColorStop(0, "#6c86aa"); gr.addColorStop(0.5, "#46607f"); gr.addColorStop(1, "#33475f"); g.fillStyle = gr; g.fillRect(0, 0, w, h * VISION);
-    for (let i = 0; i < BAYS * 2; i++) { g.fillStyle = `rgba(${150 + r() * 40},${175 + r() * 35},${215 + r() * 30},${0.04 + r() * 0.08})`; g.fillRect(i * cw / 2, 0, cw / 2, h * VISION); } // panes catch the sky a little differently
-    g.fillStyle = "#1f2a3b"; g.fillRect(0, h * VISION, w, h * (1 - VISION)); // spandrel glass over the slab
-    g.fillStyle = "rgba(120,140,170,.25)"; g.fillRect(0, h * VISION + 3, w, 1);
-    g.fillStyle = "#b9c3d0"; g.fillRect(0, h * VISION - 1, w, 2); g.fillRect(0, 0, w, 1); // transoms
-    for (let i = 0; i <= BAYS * 2; i++) { const x = (i * cw) / 2; g.fillStyle = i % 2 ? "#9aa6b6" : "#c3ccd7"; g.fillRect(x - 1, 0, 2, h); } // mullions
+  const glassT = facadeTex(1, (g, w, h, r, cw) => { // night glass: deep blue-grey, a little lighter where it catches the sky
+    const gr = g.createLinearGradient(0, 0, 0, h * VISION); gr.addColorStop(0, "#3e5474"); gr.addColorStop(1, "#24334a"); g.fillStyle = gr; g.fillRect(0, 0, w, h * VISION);
+    for (let i = 0; i < BAYS * 2; i++) { g.fillStyle = `rgba(${140 + r() * 40},${165 + r() * 35},${205 + r() * 30},${0.03 + r() * 0.06})`; g.fillRect(i * cw / 2, 0, cw / 2, h * VISION); } // panes catch the sky a little differently
+    g.fillStyle = "#161e2b"; g.fillRect(0, h * VISION, w, h * (1 - VISION)); // spandrel glass over the slab
+    g.fillStyle = "#7d8899"; g.fillRect(0, h * VISION - 1, w, 2); // transom
+    for (let i = 0; i <= BAYS * 2; i++) { const x = (i * cw) / 2; g.fillStyle = i % 2 ? "rgba(120,132,150,.7)" : "#8b96a6"; g.fillRect(x - (i % 2 ? 0.5 : 1), 0, i % 2 ? 1 : 2, h); } // mullions
   });
   const lobbyT = facadeTex(3, (g, w, h, r, cw) => {
     g.fillStyle = "#2a2c30"; g.fillRect(0, 0, w, h);
@@ -228,14 +227,21 @@ export function startTower({ canvas, notice, small = false, still = false, seaso
   });
   const litTex = (seed, kind) => facadeTex(seed, (g, w, h, r, cw) => {
     g.fillStyle = "#000"; g.fillRect(0, 0, w, h);
+    if (kind === "lobby") {
+      for (let i = 0; i < BAYS; i++) { g.fillStyle = r() < 0.85 ? "#ffe2b8" : "#ffd29a"; g.fillRect(i * cw + 4, h * 0.05, cw - 8, h * 0.9); g.fillStyle = "#000"; g.fillRect(i * cw + cw / 2 - 1, h * 0.05, 2, h * 0.9); }
+      return;
+    }
+    // offices lit behind the glass in runs of bays, as whole departments work late;
+    // the light falls from the ceiling, so each window is brightest at the top
+    let on = r() < 0.55, warm = r() < 0.75;
     for (let i = 0; i < BAYS; i++) {
-      const v = r();
-      if (kind === "lobby") { g.fillStyle = v < 0.85 ? "#ffe2b8" : "#ffd29a"; g.fillRect(i * cw + 4, h * 0.05, cw - 8, h * 0.9); g.fillStyle = "#000"; g.fillRect(i * cw + cw / 2 - 1, h * 0.05, 2, h * 0.9); }
-      else if (v < 0.58) { // an office lit behind the glass, the ceiling a touch brighter than the room
-        g.fillStyle = v < 0.03 ? "#e6eeff" : v < 0.4 ? "#fff0d2" : "#ffe2b2"; g.fillRect(i * cw + 2, 2, cw - 4, h * VISION - 3);
-        g.fillStyle = "rgba(255,250,240,.6)"; g.fillRect(i * cw + 2, 2, cw - 4, 3);
-        g.fillStyle = "#000"; g.fillRect(i * cw + cw / 2 - 1, 0, 2, h); g.fillRect(i * cw, 0, 2, h);
-      }
+      if (r() < 0.28) { on = r() < 0.55; warm = r() < 0.75; }
+      if (!on) continue;
+      const gr = g.createLinearGradient(0, 0, 0, h * VISION);
+      if (warm) { gr.addColorStop(0, "rgb(214,184,138)"); gr.addColorStop(0.25, "rgb(170,140,100)"); gr.addColorStop(1, "rgb(104,82,58)"); }
+      else { gr.addColorStop(0, "rgb(176,190,212)"); gr.addColorStop(0.25, "rgb(132,144,164)"); gr.addColorStop(1, "rgb(78,86,102)"); }
+      g.fillStyle = gr; g.fillRect(i * cw, 2, cw, h * VISION - 3);
+      g.fillStyle = "#000"; for (const x of [i * cw, i * cw + cw / 2]) g.fillRect(x - 1, 0, 2, h);
     }
   });
   const glassMat = toon(0xffffff, { map: glassT }), lobbyMat = toon(0xffffff, { map: lobbyT });
@@ -727,13 +733,13 @@ export function startTower({ canvas, notice, small = false, still = false, seaso
       const n = o.n || 1;
       for (let k = 0; k < n; k++) {
         const kid = !!o.kid, v = (o.v || (kid ? 1.1 : 0.62)) * (0.85 + pr() * 0.3) * (o.both && k % 2 ? -1 : 1);
-        walkers.push({ where, y, segs, total, loop, s: ((k + pr() * 0.6) / n) * total * (loop ? 1 : 2), v, kid, size: kid ? 0.55 + pr() * 0.06 : 0.84 + pr() * 0.1,
+        walkers.push({ where, y, segs, total, loop, s: ((k + pr() * 0.6) / n) * total * (loop ? 1 : 2), v, kid, size: kid ? 0.58 + pr() * 0.06 : 0.88 + pr() * 0.1,
           coat: kid ? pick(KIDS) : pick(COATS), umb: pick(UMBS), wetAt: kid ? 9 : pr(), th: pr() * 0.6, ph: pr() * 6.28, x: 0, z: 0, head: 0 });
       }
     }
     // someone sitting (a bench, a picnic table) or standing still, facing `head` (0 faces +z)
     function stay(where, y, x, z, head, o = {}) {
-      walkers.push({ where, y, x, z, head, v: 0, sit: !!o.sit, kid: !!o.kid, size: o.kid ? 0.56 : 0.84 + pr() * 0.1, coat: o.kid ? pick(KIDS) : pick(COATS), umb: pick(UMBS), wetAt: o.sit && o.dry ? 9 : pr(), th: pr() * 0.6, ph: pr() * 6.28 });
+      walkers.push({ where, y, x, z, head, v: 0, sit: !!o.sit, kid: !!o.kid, size: o.kid ? 0.58 : 0.88 + pr() * 0.1, coat: o.kid ? pick(KIDS) : pick(COATS), umb: pick(UMBS), wetAt: o.sit && o.dry ? 9 : pr(), th: pr() * 0.6, ph: pr() * 6.28 });
     }
     const ring = (cx, cz, rx, rz, n, f = () => 1) => Array.from({ length: n }, (_, k) => { const a = (k / n) * Math.PI * 2, r = f(a); return [cx + Math.cos(a) * rx(r), cz + Math.sin(a) * rz(r)]; });
     // pavements round the site and along the far kerbs
