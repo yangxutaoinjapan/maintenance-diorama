@@ -27,7 +27,9 @@ strip of the services your platform runs.
   the window and tops out at the expected end. If the work runs over, the
   overtime finishes the block at the same pace: the cranes come down, the
   forecourt is laid, the old houses around it become parks, and the facade
-  lights come on.
+  lights come on. As each place is finished, people come out to use it:
+  office workers at the lobby, walkers on the pavements, children in the
+  playground, umbrellas up in the rain and snow.
 - **Alive, but calm.** Rain, climbing tower cranes, welding sparks, traffic and
   signals, and a four-season cycle (cherry blossom, summer rain, autumn
   leaves, snow). Drag to orbit, scroll to zoom.
@@ -119,10 +121,10 @@ ago, so without `?progress` the tower is a little under a third built.
 | `progress` | What you see |
 |---|---|
 | `0` | The empty site: hoarding, two tower cranes, the site office, old houses and shops all around |
-| `0.5` | 20 floors: bare frame at the top inside the safety net, glass and lit floors climbing behind |
+| `0.5` | 20 floors: bare frame at the top inside the safety net, the glass curtain wall and lit floors climbing behind |
 | `1` | Topped out: glass lantern crown, aviation lights, the 祝 上棟 banner and a flag on the crane |
-| `1.17` | Cranes, hoarding and site office gone; forecourt with pools, a canopy and the name stone |
-| `1.17` to `1.83` | The old houses come down one area at a time and become parks: cherry lawn, playground, Japanese garden, ginkgo promenade |
+| `1.0` to `1.17` | People start walking the pavements; cranes, hoarding and site office go; forecourt with pools, a canopy and the name stone, office workers in and out of the lobby |
+| `1.17` to `1.83` | The old houses come down one area at a time and become parks: cherry lawn, playground, Japanese garden, ginkgo promenade, each with its own visitors |
 | `2` | Everything done, facade lighting on |
 
 ## Project layout
@@ -138,6 +140,14 @@ scripts/configure.mjs  config -> dist/config.json + wrangler.toml
 scripts/preview.mjs    single-file preview
 scripts/capture.mjs    README pictures (run by .github/workflows/capture.yml)
 ```
+
+## Changes in 2.1
+
+- The tower is clad in a glass curtain wall from the lobby up: vision glass,
+  dark spandrels, slim mullions and fins, and one sky reflection over the
+  whole shaft that slides as the view turns.
+- Once the planned end has passed, people appear around the finished block
+  and in each new park as it opens.
 
 ## Changes in 2.0
 
