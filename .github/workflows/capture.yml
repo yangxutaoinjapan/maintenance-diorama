@@ -39,7 +39,6 @@ jobs:
         env:
           CAPTURE_SHARDS: "3"
           CAPTURE_SHARD: ${{ matrix.shard }}
-          CAPTURE_PROGRESS: "0.1875,0.25,0.6"
       - uses: actions/upload-artifact@v4
         if: always()
         with:
