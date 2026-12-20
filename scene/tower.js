@@ -806,7 +806,7 @@ export function startTower({ canvas, notice, small = false, still = false, seaso
           let swing = 0, bob = 0;
           if (w.v) { w.s += w.v * dt; place(w); const stride = w.kid ? 0.55 : 0.75, a = w.ph + (w.s / stride) * Math.PI; swing = Math.sin(a) * (w.kid ? 0.7 : 0.45); bob = Math.abs(Math.cos(a)) * (w.kid ? 0.05 : 0.025); }
           else if (!w.sit) swing = 0.06 * Math.sin(w.ph + performance.now() * 0.0007); // weight shifting from foot to foot
-          P.set(w.x, w.y + bob + (w.sit ? 0.52 - 0.42 * w.size : 0), w.z); // seated: hips on the seat Q.setFromAxisAngle(Y, w.head); SV.setScalar(w.size * here);
+          P.set(w.x, w.y + bob + (w.sit ? 0.52 - 0.42 * w.size : 0), w.z); Q.setFromAxisAngle(Y, w.head); SV.setScalar(w.size * here); // seated: hips on the seat
           B.compose(P, Q, SV);
           parts.body.setMatrixAt(i, M.multiplyMatrices(B, BODY)); parts.head.setMatrixAt(i, M.multiplyMatrices(B, HEAD));
           const open = wet > w.wetAt;
