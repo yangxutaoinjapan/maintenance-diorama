@@ -55,6 +55,7 @@ const [start, end] = windowOf(), plan = end - start;
 const progressAt = (now) => Math.max(0, Math.min(2, (now - start) / plan));
 const forced = parseFloat(query.get("progress") ?? "");
 
+{ const d = query.get("dbg"); if (d) { const [ty, dist] = d.split(",").map(Number); window.__DBG = { ty, dist }; } }
 const tower = startTower({
   canvas,
   notice: NOTICE,

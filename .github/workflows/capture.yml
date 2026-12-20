@@ -16,6 +16,13 @@ jobs:
     strategy:
       matrix:
         shard: [0, 1, 2]
+        include:
+          - shard: 0
+            shots: "progress=2&season=summer&still=1;progress=2&season=summer&still=1&dbg=5,36;progress=2&season=winter&still=1&dbg=4,30"
+          - shard: 1
+            shots: "progress=1.25&season=summer&still=1&dbg=4,34;progress=2&season=autumn&still=1&dbg=40,46;progress=0.6&season=summer&still=1"
+          - shard: 2
+            shots: "progress=1.6&season=spring&still=1&dbg=5,40;progress=1.95&season=summer&still=1&dbg=20,70"
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -30,10 +37,10 @@ jobs:
       - run: npm install --no-save playwright@1
         env:
           PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD: "1"
-      - run: node scripts/capture.mjs
+      - run: node scripts/check.mjs
         env:
-          CAPTURE_SHARDS: "3"
-          CAPTURE_SHARD: ${{ matrix.shard }}
+          SHOTS: ${{ matrix.shots }}
+          SHARD: ${{ matrix.shard }}
       - uses: actions/upload-artifact@v4
         if: always()
         with:

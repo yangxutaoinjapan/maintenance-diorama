@@ -999,7 +999,7 @@ export function startTower({ canvas, notice, small = false, still = false, seaso
     const dt = Math.max(0, Math.min(0.05, (now - last) / 1000)); last = now; t += dt;
     const live = reduced ? 0.15 : 1;
     if (Math.abs(p - shown) > 1e-4) { shown += (p - shown) * Math.min(1, dt * 3); if (Math.abs(p - shown) < 1e-4) shown = p; applyProgress(shown); }
-    const want = fitFor(shown), k2 = Math.min(1, dt * 2);
+    const want = fitFor(shown); if (window.__DBG) Object.assign(want, window.__DBG); const k2 = Math.min(1, dt * 2);
     fit.ty += (want.ty - fit.ty) * k2; fit.dist += (want.dist - fit.dist) * k2; fit.cx += (want.cx - fit.cx) * k2; fit.cz += (want.cz - fit.cz) * k2;
     _v.set(fit.cx, fit.ty, fit.cz); controls.target.lerp(_v, k2);
     const off = camera.position.clone().sub(controls.target), cur = off.length(), goal = fit.dist;
