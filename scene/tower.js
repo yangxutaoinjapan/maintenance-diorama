@@ -845,7 +845,8 @@ export function startTower({ canvas, notice, small = false, still = false, seaso
   applyProgress(shown);
 
   function frame(now) {
-    const dt = Math.max(0, Math.min(0.05, (now - last) / 1000)); // a frame time from before start-up would wind the clock back last = now; t += dt;
+    // never negative: a frame time from before start-up would wind the clock back
+    const dt = Math.max(0, Math.min(0.05, (now - last) / 1000)); last = now; t += dt;
     const live = reduced ? 0.15 : 1;
     if (Math.abs(p - shown) > 1e-4) { shown += (p - shown) * Math.min(1, dt * 3); if (Math.abs(p - shown) < 1e-4) shown = p; applyProgress(shown); }
     const want = fitFor(shown), k2 = Math.min(1, dt * 2);
