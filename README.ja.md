@@ -83,7 +83,7 @@ MAINTENANCE_CONFIG=../ops/maintenance.config.json npm run on
 | `worker.name` | Worker のスクリプト名 |
 | `routes` | `[{ pattern, zone }]`。切り替えの対象になる Worker ルート |
 | `passHosts` | メンテナンス表示を通さないホスト（アクセス制御付きの管理画面など） |
-| `from` | 開始時刻（任意、ISO 8601, UTC）。ビルは `from` から `until` にかけて建ちます。省略すると訪問者ごとに初めて開いた時刻から数えます |
+| `from` | 開始時刻（任意、ISO 8601, UTC）。ビルは `from` から `until` にかけて建ちます。省略すると訪問者ごとに初めて開いた時刻から数えます。ただし開始は `until` の 1 時間前より遅くならないので、終了間際に開くと途中まで建った状態から始まります |
 | `until` | 終了予定（ISO 8601, UTC）。カウントダウン、`Retry-After`、上棟のタイミングに使います |
 | `timeZone` | `{ id, label }`。例：`{ "id": "Asia/Tokyo", "label": "JST" }` |
 | `defaultLanguage` | 訪問者の言語が設定にないときの言語 |
@@ -137,7 +137,7 @@ scripts/capture.mjs    README の画像を描画（.github/workflows/capture.yml
 - 1.x の雨の街角は、街区全体と、メンテナンスの進みに合わせて建つ 40 階建てのビルに
   置き換わりました。延長になると周りの仕上げが進みます。
 - 開始時刻を指定できるようになりました：設定の `from`、または Worker 変数
-  `MAINTENANCE_FROM`。省略すると訪問者ごとに初めて開いた時刻から数えます。
+  `MAINTENANCE_FROM`。省略すると訪問者ごとに初めて開いた時刻から数えます（`until` の 1 時間前より遅くはなりません）。
 - プレビュー用に `?progress=0..2` を追加しました。
 - `notice.address` は表示されなくなりました。1.x の設定はそのまま使えます。
 

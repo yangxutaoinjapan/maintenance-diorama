@@ -70,7 +70,7 @@ MAINTENANCE_CONFIG=../ops/maintenance.config.json npm run on
 | `worker.name` | Worker 脚本名 |
 | `routes` | `[{ pattern, zone }]`，开关覆盖的 Worker 路由 |
 | `passHosts` | 不显示维护页、直接放行的域名（例如受访问控制保护的管理后台） |
-| `from` | 可选的开始时间（ISO 8601，UTC），大楼从 `from` 盖到 `until`。不填时，每位访客从第一次打开页面开始算 |
+| `from` | 可选的开始时间（ISO 8601，UTC），大楼从 `from` 盖到 `until`。不填时，每位访客从第一次打开页面开始算，但最晚从 `until` 前 1 小时算起，所以临近结束才打开的访客会看到盖到一半的楼 |
 | `until` | 预计结束时间（ISO 8601，UTC），用于倒计时、`Retry-After` 和封顶时间 |
 | `timeZone` | `{ id, label }`，例如 `{ "id": "Asia/Tokyo", "label": "JST" }` |
 | `defaultLanguage` | 访客语言不在配置中时使用的语言 |
@@ -119,7 +119,7 @@ scripts/capture.mjs    渲染 README 图片（由 .github/workflows/capture.yml 
 ## 2.0 的变化
 
 - 1.x 的雨夜街角换成了整个街区，以及一栋随维护时间盖起来的 40 层大楼；超时后继续完善周边。
-- 新增可选的开始时间：配置里的 `from`，或 Worker 变量 `MAINTENANCE_FROM`。不填时，每位访客从第一次打开页面开始算。
+- 新增可选的开始时间：配置里的 `from`，或 Worker 变量 `MAINTENANCE_FROM`。不填时，每位访客从第一次打开页面开始算（最晚从 `until` 前 1 小时算起）。
 - 预览新增 `?progress=0..2`。
 - 不再显示 `notice.address`，1.x 的配置照常可用。
 

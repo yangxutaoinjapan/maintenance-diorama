@@ -87,7 +87,7 @@ the generated file.
 | `worker.name` | Worker script name |
 | `routes` | `[{ pattern, zone }]` Worker routes: the hostnames the switch covers |
 | `passHosts` | Hostnames that bypass the page, e.g. an admin console behind an access proxy |
-| `from` | Optional start, ISO 8601 (UTC); the tower is built from `from` to `until`. Without it, each visitor's tower starts when they first open the page |
+| `from` | Optional start, ISO 8601 (UTC); the tower is built from `from` to `until`. Without it, each visitor's tower starts when they first open the page, but never later than an hour before `until`, so a late visitor may find it part-built |
 | `until` | Expected end, ISO 8601 (UTC); drives the countdown, `Retry-After` and when the tower tops out |
 | `timeZone` | `{ id, label }`, e.g. `{ "id": "Asia/Tokyo", "label": "JST" }` for the clock and dates |
 | `defaultLanguage` | Language used when the visitor's language is not configured |
@@ -146,7 +146,7 @@ scripts/capture.mjs    README pictures (run by .github/workflows/capture.yml)
   off around it if the work runs over.
 - New optional start time: `from` in the config, or the Worker variable
   `MAINTENANCE_FROM`. Without it, each visitor's build starts when they first
-  open the page.
+  open the page (but never later than an hour before `until`).
 - New preview option `?progress=0..2`.
 - `notice.address` is no longer shown. 1.x configs still work unchanged.
 
