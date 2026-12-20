@@ -6,10 +6,6 @@
 微缩模型：雨夜里的一个街区，一栋 40 层写字楼随着维护时间一层层盖起来。四周像电影画面一样叠加品牌名、实时时钟、
 预计恢复时间与倒计时，以及支撑你平台的服务图标。
 
-![四季轮转的微缩模型](docs/seasons.gif)
-
-![完整页面](docs/screenshot.png)
-
 - **从边缘提供，一个变量切换。** Worker 常驻在路由上：`MAINTENANCE=on` 时配置里的
   所有域名都显示维护页（HTTP 503 并带 `Retry-After`），否则请求原样转发到源站。
   在 Cloudflare 面板上几秒即可切换。源站、网关或隧道宕机时页面照常显示。
@@ -76,13 +72,13 @@ MAINTENANCE_CONFIG=../ops/maintenance.config.json npm run on
 | `defaultLanguage` | 访客语言不在配置中时使用的语言 |
 | `sites` | `[{ hosts, brand }]`，每个域名显示的品牌（支持 `*.example.com`） |
 | `copy` | 每种语言的文案：`label`、`title`、`status`、`eyebrow`、`headline`（`\n` 换行）、`body`、`etaLabel`（`{tz}`）、`soon`、`left`、`services`、`hint` |
-| `notice` | 模型中告示牌的文字，`{brand}` 和 `{end}` 会被替换；`address` 是电线杆上的地址牌 |
+| `notice` | 街角告示牌的文字：`title`、`subject`、`lines`、`eta`、`etaUnknown`、`owner`、`site`，`{brand}` 和 `{end}` 会被替换。`address` 是 1.x 电线杆上的地址牌，2.0 不再显示（保留着也没关系） |
 | `services` | `[{ icon, name }]`，`icon` 是 [Simple Icons](https://simpleicons.org) 的 slug |
 
 添加语言：在 `copy` 里以 BCP 47 标签（如 `pt-BR`、`it`）为键新增一项即可。日期对
 ja、zh、ko、en 使用内置格式，其他语言使用 `Intl.DateTimeFormat`。
 
-模型里的告示牌是日本街景的一部分，默认保持日文；修改 `notice` 即可换成你自己的内容。
+模型是一个被老木屋和小店围着的日本街区，所以告示牌默认保持日文；修改 `notice` 即可换成你自己的内容。
 
 预计结束时间也可以通过 Worker 变量 `MAINTENANCE_UNTIL` 覆盖，开始时间用 `MAINTENANCE_FROM`。
 
@@ -90,7 +86,37 @@ ja、zh、ko、en 使用内置格式，其他语言使用 `Intl.DateTimeFormat`�
 
 `npm run preview -- <域名> <语言>` 按指定域名和语言渲染。在预览或线上页面加
 `?season=spring|summer|autumn|winter` 指定季节，加 `?still=1` 停止自动旋转，加 `?progress=0.5`
-查看某个施工阶段（0 到 1 是盖楼，1 到 2 是超时后的配套）。
+查看某个施工阶段（0 到 1 是盖楼，1 到 2 是超时后的配套）。预览本身按“2 小时 18 分钟前开始的
+8 小时维护”来画，所以不加 `?progress` 时大楼盖到不到三分之一。
+
+| `progress` | 看到的内容 |
+|---|---|
+| `0` | 空地：围挡、两台塔吊、工地办公室，四周是旧房子和小店 |
+| `0.5` | 20 层：顶部是安全网里的钢结构，下面是装好玻璃、亮起灯的楼层 |
+| `1` | 封顶：玻璃灯笼般的楼顶、航空障碍灯、“祝 上棟”横幅和塔吊上的旗子 |
+| `1.17` | 塔吊、围挡和工地办公室拆除，铺好带水池、雨棚和名牌石的楼前广场 |
+| `1.17` 到 `1.83` | 旧房子一片一片拆掉改成公园：樱花草坪、儿童游乐场、日式庭园、银杏步道 |
+| `2` | 全部完工，大楼外观照明亮起 |
+
+## 目录结构
+
+```
+scene/diorama.js     入口：根据维护时间算出施工进度，启动场景
+scene/tower.js       three.js 场景本体：街区、大楼、超时后的配套、四季
+scene/overlay.js     服务图标条、时钟、倒计时、胶片颗粒
+src/page.html        页面模板
+src/render.ts        渲染页面（Worker 和预览共用）
+src/index.ts         Worker
+scripts/configure.mjs  配置 -> dist/config.json 和 wrangler.toml
+scripts/preview.mjs    单文件预览
+```
+
+## 2.0 的变化
+
+- 1.x 的雨夜街角换成了整个街区，以及一栋随维护时间盖起来的 40 层大楼；超时后继续完善周边。
+- 新增可选的开始时间：配置里的 `from`，或 Worker 变量 `MAINTENANCE_FROM`。不填时，每位访客从第一次打开页面开始算。
+- 预览新增 `?progress=0..2`。
+- 不再显示 `notice.address`，1.x 的配置照常可用。
 
 ## 致谢
 

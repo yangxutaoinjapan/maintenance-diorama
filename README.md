@@ -5,12 +5,8 @@
 A cinematic maintenance page served from a Cloudflare Worker. The page is a
 toon-shaded three.js diorama of a city block on a rainy night where a
 40-floor office tower goes up as the maintenance window runs, framed like a
-film still: your brand, a live clock, the
-expected end with a countdown, and a strip of the services your platform runs.
-
-![The diorama through the four seasons](docs/seasons.gif)
-
-![The full page](docs/screenshot.png)
+film still: your brand, a live clock, the expected end with a countdown, and a
+strip of the services your platform runs.
 
 - **Served from the edge, switched by one variable.** The Worker stays on your
   routes. With `MAINTENANCE=on` every configured hostname gets the page (HTTP
@@ -93,15 +89,16 @@ the generated file.
 | `defaultLanguage` | Language used when the visitor's language is not configured |
 | `sites` | `[{ hosts, brand }]`: the brand shown for each host (`*.example.com` wildcards) |
 | `copy` | Page text per language: `label`, `title`, `status`, `eyebrow`, `headline` (`\n` = line break), `body`, `etaLabel` (`{tz}`), `soon`, `left`, `services`, `hint` |
-| `notice` | Text of the notice board inside the scene; `{brand}` and `{end}` are filled in; `address` is the plate on the utility poles |
+| `notice` | Text of the notice board at the street corner: `title`, `subject`, `lines`, `eta`, `etaUnknown`, `owner`, `site`; `{brand}` and `{end}` are filled in. `address` is accepted but no longer shown (it was the street plate in 1.x) |
 | `services` | `[{ icon, name }]`, where `icon` is a [Simple Icons](https://simpleicons.org) slug |
 
 To add a language, add an entry to `copy` keyed by its BCP 47 tag (`pt-BR`,
 `it`, ...). Dates use built-in formats for ja, zh, ko and en and
 `Intl.DateTimeFormat` for everything else.
 
-The notice board in the scene stays Japanese by design: it is a Japanese street.
-Change `notice` to write your own.
+The notice board in the scene stays Japanese by design: the block is a Japanese
+city block, with old wooden houses and shops around the building site. Change
+`notice` to write your own.
 
 The expected end can also be moved without editing the config by setting the
 Worker variable `MAINTENANCE_UNTIL`, and the start by `MAINTENANCE_FROM`.
@@ -112,12 +109,23 @@ Worker variable `MAINTENANCE_UNTIL`, and the start by `MAINTENANCE_FROM`.
 language. In the preview or on the live page, add `?season=spring|summer|autumn|winter`
 to start in a season, `?still=1` to stop the slow auto-orbit, and
 `?progress=0.5` to see a stage of the build (0 to 1 is the tower, 1 to 2 the
-overtime).
+overtime). The preview itself uses an 8-hour window that started 2 h 18 min
+ago, so without `?progress` the tower is a little under a third built.
+
+| `progress` | What you see |
+|---|---|
+| `0` | The empty site: hoarding, two tower cranes, the site office, old houses and shops all around |
+| `0.5` | 20 floors: bare frame at the top inside the safety net, glass and lit floors climbing behind |
+| `1` | Topped out: glass lantern crown, aviation lights, the 祝 上棟 banner and a flag on the crane |
+| `1.17` | Cranes, hoarding and site office gone; forecourt with pools, a canopy and the name stone |
+| `1.17` to `1.83` | The old houses come down one area at a time and become parks: cherry lawn, playground, Japanese garden, ginkgo promenade |
+| `2` | Everything done, facade lighting on |
 
 ## Project layout
 
 ```
-scene/diorama.js     the three.js scene
+scene/diorama.js     entry point: works out the build progress from the window and starts the scene
+scene/tower.js       the three.js scene: the block, the tower, the overtime, the seasons
 scene/overlay.js     service strip, clock, countdown, film grain
 src/page.html        the page template
 src/render.ts        renders the page (shared by the Worker and the preview)
@@ -125,6 +133,17 @@ src/index.ts         the Worker
 scripts/configure.mjs  config -> dist/config.json + wrangler.toml
 scripts/preview.mjs    single-file preview
 ```
+
+## Changes in 2.0
+
+- The rainy street corner of 1.x is replaced by a whole city block with a
+  40-floor tower that is built as the maintenance window runs, and finished
+  off around it if the work runs over.
+- New optional start time: `from` in the config, or the Worker variable
+  `MAINTENANCE_FROM`. Without it, each visitor's build starts when they first
+  open the page.
+- New preview option `?progress=0..2`.
+- `notice.address` is no longer shown. 1.x configs still work unchanged.
 
 ## Credits
 
