@@ -16,7 +16,11 @@ permissions:
 jobs:
   capture:
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    timeout-minutes: 60
+    # software WebGL is slow (about a minute a frame), so three jobs share the frames
+    strategy:
+      matrix:
+        shard: [0, 1, 2]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -30,7 +34,12 @@ jobs:
         env:
           PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD: "1"
       - run: node scripts/capture.mjs
+        env:
+          CAPTURE_SHARDS: "3"
+          CAPTURE_SHARD: ${{ matrix.shard }}
       - uses: actions/upload-artifact@v4
+        if: always()
         with:
-          name: frames
+          name: frames-${{ matrix.shard }}
           path: frames/
+          if-no-files-found: ignore

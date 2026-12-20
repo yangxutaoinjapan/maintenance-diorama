@@ -11,6 +11,8 @@ import { mkdirSync, readFileSync } from "node:fs";
 
 const W = Number(process.env.CAPTURE_WIDTH || 1280), H = Number(process.env.CAPTURE_HEIGHT || 720);
 const STEPS = Number(process.env.CAPTURE_STEPS || 32); // frames from progress 0 to 2
+// split the work over parallel jobs: this run takes every SHARDS-th frame from SHARD
+const SHARDS = Number(process.env.CAPTURE_SHARDS || 1), SHARD = Number(process.env.CAPTURE_SHARD || 0);
 const html = readFileSync("dist/preview.html");
 const server = createServer((req, res) => { res.writeHead(200, { "content-type": "text/html; charset=utf-8" }); res.end(html); });
 await new Promise((ok) => server.listen(0, "127.0.0.1", ok));
@@ -37,17 +39,17 @@ async function settle(frames, minMs) {
 async function shot(query, file) {
   const t0 = Date.now();
   await page.goto(`${base}?${query}`, { waitUntil: "load" });
-  await settle(90, 6000);
+  await settle(55, 5000);
   await page.screenshot({ path: file });
   console.log(`${file}  ?${query}  ${((Date.now() - t0) / 1000).toFixed(1)}s`);
 }
 
+if (SHARD === 0) await shot("progress=0.6&season=spring&still=1", "frames/screenshot.png");
 const SEASONS = ["spring", "summer", "autumn", "winter"];
-for (let i = 0; i <= STEPS; i++) {
+for (let i = SHARD; i <= STEPS; i += SHARDS) {
   const p = (2 * i) / STEPS, season = SEASONS[Math.min(3, Math.floor(p / 0.5))];
   await shot(`progress=${p.toFixed(4)}&season=${season}&still=1`, `frames/${String(i).padStart(2, "0")}-${p.toFixed(3)}-${season}.png`);
 }
-await shot("progress=0.6&season=spring&still=1", "frames/screenshot.png");
 
 await browser.close();
 server.close();
