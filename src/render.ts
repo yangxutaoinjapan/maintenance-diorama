@@ -2,6 +2,7 @@
 // local preview (scripts/preview.mjs) both call it, so the preview is the page.
 import PAGE from "./page.html";
 import type { Config, Copy } from "./config";
+import { timelineCopy } from "./timeline-copy";
 
 export function hostMatches(host: string, pattern: string): boolean {
   return pattern.startsWith("*.") ? host.endsWith(pattern.slice(1)) : host === pattern;
@@ -91,6 +92,8 @@ export function renderPage({ config, host, acceptLanguage, lang: explicit, until
       site: b(n.site),
       address: n.address || "本町 3-2",
     },
+    scene: { mode: config.scene?.mode === "free" ? "free" : "clock", switch: config.scene?.switch !== false },
+    timeline: timelineCopy(lang, c.timeline),
   };
   const vars: Record<string, string> = {
     LANG: esc(lang),

@@ -1,5 +1,6 @@
 // Shape of dist/config.json, written by scripts/configure.mjs from the
 // operator's maintenance.config.json (service icons already resolved).
+import type { TimelineCopy } from "./timeline-copy";
 
 export interface Copy {
   label?: string; // shown in the language menu, e.g. "日本語"
@@ -13,6 +14,7 @@ export interface Copy {
   left: string;
   services: string;
   hint: string;
+  timeline?: Partial<TimelineCopy>; // words for the mode switch and timeline; built in for the shipped languages
 }
 
 export interface Notice {
@@ -42,4 +44,8 @@ export interface Config {
   copy: Record<string, Copy>;
   notice: Notice;
   services: Service[];
+  scene?: {
+    mode?: "clock" | "free"; // which mode a visitor starts in (default "clock")
+    switch?: boolean; // show the visitor's mode switch (default true)
+  };
 }
