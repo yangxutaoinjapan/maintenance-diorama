@@ -106,16 +106,17 @@ export function mountTimeline({ line, read, copy, value = 0, fresh = true, onCha
   // arrows: one floor while building, one finished place after topping out
   trk.addEventListener("keydown", (e) => {
     const d = e.key === "ArrowRight" || e.key === "ArrowUp" ? 1 : e.key === "ArrowLeft" || e.key === "ArrowDown" ? -1 : 0;
-    let nv = null;
+    let nv = null, stepwise = true;
     if (d) nv = v + d * (v < 1 || (v === 1 && d < 0) ? 1 / FLOORS : 1 / 6);
-    else if (e.key === "Home") nv = 0;
-    else if (e.key === "End") nv = 2;
     else if (e.key === "PageUp") nv = v + 10 / FLOORS;
     else if (e.key === "PageDown") nv = v - 10 / FLOORS;
+    else if (e.key === "Home") { nv = 0; stepwise = false; }
+    else if (e.key === "End") { nv = 2; stepwise = false; }
     if (nv === null) return;
     touch(); if (playing) setPlaying(false);
-    if (v < 1 && nv > 1) nv = 1; // stop at topping out on the way past
-    if (v > 1 && nv < 1) nv = 1;
+    // stepping stops at topping out on the way past; Home and End go to the ends
+    if (stepwise && v < 1 && nv > 1) nv = 1;
+    if (stepwise && v > 1 && nv < 1) nv = 1;
     set(Math.round(nv * 600) / 600, "key"); e.preventDefault();
   });
 
