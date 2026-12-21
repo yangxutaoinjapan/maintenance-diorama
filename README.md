@@ -30,6 +30,10 @@ strip of the services your platform runs.
   lights come on. As each place is finished, people come out to use it:
   office workers at the lobby, walkers on the pavements, children in the
   playground, umbrellas up in the rain and snow.
+- **Or build it yourself.** A switch at the top right lets visitors choose
+  between following the clock and exploring freely. In free mode the line
+  above the footer becomes a timeline: drag it, or press play, from the empty
+  site through topping out to the finished block.
 - **Alive, but calm.** Rain, climbing tower cranes, welding sparks, traffic and
   signals, and a four-season cycle (cherry blossom, summer rain, autumn
   leaves, snow). Drag to orbit, scroll to zoom.
@@ -94,9 +98,10 @@ the generated file.
 | `timeZone` | `{ id, label }`, e.g. `{ "id": "Asia/Tokyo", "label": "JST" }` for the clock and dates |
 | `defaultLanguage` | Language used when the visitor's language is not configured |
 | `sites` | `[{ hosts, brand }]`: the brand shown for each host (`*.example.com` wildcards) |
-| `copy` | Page text per language: `label`, `title`, `status`, `eyebrow`, `headline` (`\n` = line break), `body`, `etaLabel` (`{tz}`), `soon`, `left`, `services`, `hint` |
+| `copy` | Page text per language: `label`, `title`, `status`, `eyebrow`, `headline` (`\n` = line break), `body`, `etaLabel` (`{tz}`), `soon`, `left`, `services`, `hint`. Optional `timeline` overrides the words of the mode switch and timeline (`clock`, `free`, `cue`, `start`, `low`, `mid`, `high`, `topped`, `done`, `amen` (6 names) and more, see `src/timeline-copy.ts`); they are built in for the eight languages above |
 | `notice` | Text of the notice board at the street corner: `title`, `subject`, `lines`, `eta`, `etaUnknown`, `owner`, `site`; `{brand}` and `{end}` are filled in. `address` is accepted but no longer shown (it was the street plate in 1.x) |
 | `services` | `[{ icon, name }]`, where `icon` is a [Simple Icons](https://simpleicons.org) slug |
+| `scene` | Optional. `mode`: which mode a visitor starts in, `"clock"` (default: the tower follows the window) or `"free"` (the visitor drags a timeline). `switch`: show the visitor's mode switch at the top right (default `true`; `false` keeps everyone in `mode`) |
 
 To add a language, add an entry to `copy` keyed by its BCP 47 tag (`pt-BR`,
 `it`, ...). Dates use built-in formats for ja, zh, ko and en and
@@ -109,11 +114,32 @@ city block, with old wooden houses and shops around the building site. Change
 The expected end can also be moved without editing the config by setting the
 Worker variable `MAINTENANCE_UNTIL`, and the start by `MAINTENANCE_FROM`.
 
+## Clock mode and free mode
+
+Visitors pick the mode with the switch at the top right; the config only sets
+which one they start in (`scene.mode`) and whether the switch is shown
+(`scene.switch`). Their choice is kept for the session, so the page's
+five-minute refresh doesn't undo it.
+
+- **Follow the clock:** the tower is built from the maintenance window, as
+  described above.
+- **Explore freely:** the hairline above the footer becomes a timeline from
+  groundbreaking (left) through topping out (the mark in the middle) to the
+  finished block (right), with the floor, or the place being finished, shown
+  large at the bottom right. Drag it, use the arrow keys (one floor at a time,
+  then one place at a time), or press play to run through the whole build in
+  about a minute. Switching over starts from where the clock had the tower, so
+  it doesn't jump. Until the visitor first touches it, the playhead nudges and
+  a light runs along the line so it reads as something to drag.
+
+The clock, the expected end, the countdown and the notice board keep real time
+in both modes. Without WebGL the switch and timeline are not shown.
+
 ## Preview options
 
 `npm run preview -- <host> <language>` renders the page for one host and
 language. In the preview or on the live page, add `?season=spring|summer|autumn|winter`
-to start in a season, `?still=1` to stop the slow auto-orbit, and
+to start in a season, `?mode=clock|free` to open in a mode, `?still=1` to stop the slow auto-orbit, and
 `?progress=0.5` to see a stage of the build (0 to 1 is the tower, 1 to 2 the
 overtime). The preview itself uses an 8-hour window that started 2 h 18 min
 ago, so without `?progress` the tower is a little under a third built.
@@ -132,14 +158,24 @@ ago, so without `?progress` the tower is a little under a third built.
 ```
 scene/diorama.js     entry point: works out the build progress from the window and starts the scene
 scene/tower.js       the three.js scene: the block, the tower, the overtime, the seasons
+scene/timeline.js    the free-mode timeline
 scene/overlay.js     service strip, clock, countdown, film grain
 src/page.html        the page template
 src/render.ts        renders the page (shared by the Worker and the preview)
+src/timeline-copy.ts words for the mode switch and timeline, per language
 src/index.ts         the Worker
 scripts/configure.mjs  config -> dist/config.json + wrangler.toml
 scripts/preview.mjs    single-file preview
 scripts/capture.mjs    README pictures (run by .github/workflows/capture.yml)
 ```
+
+## Changes in 2.2
+
+- New free mode: visitors switch between following the clock and exploring
+  freely at the top right, and drag a timeline (or press play) to build the
+  tower and the block themselves.
+- New optional config `scene` (`mode`, `switch`) and preview option
+  `?mode=clock|free`. 2.1 configs work unchanged and start in clock mode.
 
 ## Changes in 2.1
 

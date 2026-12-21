@@ -21,6 +21,8 @@
   就按同样的速度继续完善街区：拆塔吊、铺楼前广场、把周围的旧房子改成公园、
   点亮大楼外观照明。每完成一处就有人来用：进出大堂的上班族、人行道上的行人、
   游乐场里的孩子，下雨下雪时撑起伞。
+- **也可以自己盖。** 右上角的切换按钮让访客在「跟随时间」和「自由浏览」之间选择。
+  自由浏览时，页脚上方的细线变成时间轴：拖动它或按播放，从空地一路看到封顶，再到街区完工。
 - **有动感但不喧闹。** 雨、随楼爬升的塔吊、焊接火花、车流和红绿灯，以及四季轮转
   （樱花、夏雨、红叶、雪）。拖动旋转，滚轮缩放。
 - **可降级。** 文字是真正的 HTML，没有 WebGL 或 JavaScript 也能阅读；遵循
@@ -76,9 +78,10 @@ MAINTENANCE_CONFIG=../ops/maintenance.config.json npm run on
 | `timeZone` | `{ id, label }`，例如 `{ "id": "Asia/Tokyo", "label": "JST" }` |
 | `defaultLanguage` | 访客语言不在配置中时使用的语言 |
 | `sites` | `[{ hosts, brand }]`，每个域名显示的品牌（支持 `*.example.com`） |
-| `copy` | 每种语言的文案：`label`、`title`、`status`、`eyebrow`、`headline`（`\n` 换行）、`body`、`etaLabel`（`{tz}`）、`soon`、`left`、`services`、`hint` |
+| `copy` | 每种语言的文案：`label`、`title`、`status`、`eyebrow`、`headline`（`\n` 换行）、`body`、`etaLabel`（`{tz}`）、`soon`、`left`、`services`、`hint`。可选的 `timeline` 用来改切换按钮和时间轴上的文字（`clock`、`free`、`cue`、`start`、`low`、`mid`、`high`、`topped`、`done`、`amen`（6 个名称）等，见 `src/timeline-copy.ts`）；上面 8 种语言已内置 |
 | `notice` | 街角告示牌的文字：`title`、`subject`、`lines`、`eta`、`etaUnknown`、`owner`、`site`，`{brand}` 和 `{end}` 会被替换。`address` 是 1.x 电线杆上的地址牌，2.0 不再显示（保留着也没关系） |
 | `services` | `[{ icon, name }]`，`icon` 是 [Simple Icons](https://simpleicons.org) 的 slug |
+| `scene` | 可选。`mode`：访客打开时的模式，`"clock"`（默认，按维护时间盖）或 `"free"`（访客自己拖时间轴）。`switch`：是否在右上角显示切换按钮（默认 `true`；`false` 则所有人固定在 `mode`） |
 
 添加语言：在 `copy` 里以 BCP 47 标签（如 `pt-BR`、`it`）为键新增一项即可。日期对
 ja、zh、ko、en 使用内置格式，其他语言使用 `Intl.DateTimeFormat`。
@@ -87,10 +90,20 @@ ja、zh、ko、en 使用内置格式，其他语言使用 `Intl.DateTimeFormat`�
 
 预计结束时间也可以通过 Worker 变量 `MAINTENANCE_UNTIL` 覆盖，开始时间用 `MAINTENANCE_FROM`。
 
+## 跟随时间和自由浏览
+
+访客用右上角的按钮自己选模式；配置只决定打开时是哪一种（`scene.mode`），以及要不要显示按钮（`scene.switch`）。
+访客的选择在这次浏览里会记住，页面每 5 分钟自动刷新也不会丢。
+
+- **跟随时间：** 按维护时间盖楼，和上面描述的一样。
+- **自由浏览：** 页脚上方的细线变成时间轴，左端是着工，中间的标记是封顶，右端是全部完工；右下角用大字显示现在几层，或正在完成哪一处配套。可以拖动、用方向键（盖楼时一次一层，封顶后一次一处），或按播放用大约 1 分钟看完整个过程。切换过来时从按时间算出的位置开始，楼不会突然变样。访客第一次碰它之前，播放头会轻轻晃动，线上有一道光扫过，提示这里可以拖。
+
+时钟、预计恢复时间、倒计时和告示牌在两种模式下都按真实时间显示。不支持 WebGL 时不显示切换按钮和时间轴。
+
 ## 预览
 
 `npm run preview -- <域名> <语言>` 按指定域名和语言渲染。在预览或线上页面加
-`?season=spring|summer|autumn|winter` 指定季节，加 `?still=1` 停止自动旋转，加 `?progress=0.5`
+`?season=spring|summer|autumn|winter` 指定季节，加 `?mode=clock|free` 指定打开时的模式，加 `?still=1` 停止自动旋转，加 `?progress=0.5`
 查看某个施工阶段（0 到 1 是盖楼，1 到 2 是超时后的配套）。预览本身按“2 小时 18 分钟前开始的
 8 小时维护”来画，所以不加 `?progress` 时大楼盖到不到三分之一。
 
@@ -108,14 +121,21 @@ ja、zh、ko、en 使用内置格式，其他语言使用 `Intl.DateTimeFormat`�
 ```
 scene/diorama.js     入口：根据维护时间算出施工进度，启动场景
 scene/tower.js       three.js 场景本体：街区、大楼、超时后的配套、四季
+scene/timeline.js    自由浏览的时间轴
 scene/overlay.js     服务图标条、时钟、倒计时、胶片颗粒
 src/page.html        页面模板
 src/render.ts        渲染页面（Worker 和预览共用）
+src/timeline-copy.ts 切换按钮和时间轴的各语言文字
 src/index.ts         Worker
 scripts/configure.mjs  配置 -> dist/config.json 和 wrangler.toml
 scripts/preview.mjs    单文件预览
 scripts/capture.mjs    渲染 README 图片（由 .github/workflows/capture.yml 运行）
 ```
+
+## 2.2 的变化
+
+- 新增自由浏览模式：访客在右上角切换「跟随时间」和「自由浏览」，拖动时间轴（或按播放）自己把大楼和街区盖起来。
+- 新增可选配置 `scene`（`mode`、`switch`）和预览参数 `?mode=clock|free`。2.1 的配置照常可用，默认是跟随时间。
 
 ## 2.1 的变化
 

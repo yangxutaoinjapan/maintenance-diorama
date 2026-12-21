@@ -26,6 +26,8 @@ Cloudflare Worker で配信する、映画のワンシーンのようなメン�
   延長になると同じ速さで街区の仕上げが進みます。クレーンの解体、ビル前の広場、
   周りの古い家々の公園化、そして外観のライトアップ。でき上がった場所から人が集まり、
   ロビーを出入りする会社員、歩道を歩く人、児童遊園の子どもたちが現れます。雨や雪の日は傘をさします。
+- **自分で建てることも。** 右上の切り替えで「時間どおり」と「自由に見る」を選べます。
+  自由に見るモードでは、フッター上の細い線がタイムラインになり、ドラッグするか再生ボタンで、更地から上棟、街区の完成までを見られます。
 - **静かに動く。** 雨、ビルとともに伸びるタワークレーン、溶接の火花、車と信号、
   そして四季（桜、夏の雨、紅葉、雪）。
   ドラッグで回転、スクロールで拡大。
@@ -89,9 +91,10 @@ MAINTENANCE_CONFIG=../ops/maintenance.config.json npm run on
 | `timeZone` | `{ id, label }`。例：`{ "id": "Asia/Tokyo", "label": "JST" }` |
 | `defaultLanguage` | 訪問者の言語が設定にないときの言語 |
 | `sites` | `[{ hosts, brand }]`。ホストごとのブランド名（`*.example.com` 可） |
-| `copy` | 言語ごとの文言：`label`、`title`、`status`、`eyebrow`、`headline`（`\n` で改行）、`body`、`etaLabel`（`{tz}`）、`soon`、`left`、`services`、`hint` |
+| `copy` | 言語ごとの文言：`label`、`title`、`status`、`eyebrow`、`headline`（`\n` で改行）、`body`、`etaLabel`（`{tz}`）、`soon`、`left`、`services`、`hint`。省略可の `timeline` で切り替えとタイムラインの文言（`clock`、`free`、`cue`、`start`、`low`、`mid`、`high`、`topped`、`done`、`amen`（6 か所の名前）など。`src/timeline-copy.ts` 参照）を変えられます。上の 8 言語は組み込み済みです |
 | `notice` | 街角の告示板の文言：`title`、`subject`、`lines`、`eta`、`etaUnknown`、`owner`、`site`。`{brand}` と `{end}` が置き換わります。`address` は 1.x の電柱の住所表示で、2.0 では表示されません（書いてあっても問題ありません） |
 | `services` | `[{ icon, name }]`。`icon` は [Simple Icons](https://simpleicons.org) のスラッグ |
+| `scene` | 省略可。`mode`：訪問者が最初に見るモード。`"clock"`（既定。メンテナンスの時間どおりに建つ）または `"free"`（訪問者がタイムラインを動かす）。`switch`：右上に切り替えを出すか（既定 `true`。`false` なら全員 `mode` のまま） |
 
 言語を追加するには、BCP 47 のタグ（`pt-BR`、`it` など）をキーにして `copy` に
 項目を足します。日付は ja・zh・ko・en は専用の書式、それ以外は
@@ -102,11 +105,21 @@ MAINTENANCE_CONFIG=../ops/maintenance.config.json npm run on
 
 終了予定は Worker 変数 `MAINTENANCE_UNTIL`、開始時刻は `MAINTENANCE_FROM` でも上書きできます。
 
+## 時間どおりモードと自由に見るモード
+
+モードは訪問者が右上の切り替えで選びます。設定で決めるのは最初のモード（`scene.mode`）と、切り替えを出すかどうか（`scene.switch`）だけです。
+選んだモードはそのセッションの間保たれ、5 分ごとの自動更新でも戻りません。
+
+- **時間どおり：** これまでどおり、メンテナンスの時間に合わせてビルが建ちます。
+- **自由に見る：** フッター上の細い線がタイムラインになります。左端が着工、中央の印が上棟、右端が完成で、右下に今の階数か仕上げ中の場所が大きく出ます。ドラッグ、矢印キー（建設中は 1 フロアずつ、上棟後は 1 か所ずつ）、または再生ボタンで約 1 分かけて全体を見られます。切り替えたときは時間どおりの位置から始まるので、ビルが急に変わりません。最初に触るまでは再生ヘッドが小さく揺れ、線の上を光が流れて、ドラッグできることを示します。
+
+時計、終了予定、残り時間、工事看板は、どちらのモードでも実際の時間で表示されます。WebGL がない場合、切り替えとタイムラインは表示されません。
+
 ## プレビュー
 
 `npm run preview -- <ホスト> <言語>` で、ホストと言語を指定して描画します。
 プレビューでも本番でも、`?season=spring|summer|autumn|winter` で季節を、
-`?still=1` で自動回転の停止、`?progress=0.5` で工事の段階（0〜1 がビル、1〜2 が延長後の仕上げ）を指定できます。
+`?still=1` で自動回転の停止、`?mode=clock|free` で最初のモード、`?progress=0.5` で工事の段階（0〜1 がビル、1〜2 が延長後の仕上げ）を指定できます。
 プレビュー自体は「2 時間 18 分前に始まった 8 時間の工事」として描くので、
 `?progress` なしではビルが 3 分の 1 弱まで建った状態になります。
 
@@ -124,14 +137,21 @@ MAINTENANCE_CONFIG=../ops/maintenance.config.json npm run on
 ```
 scene/diorama.js     入口：工事の進み具合を計算してシーンを起動
 scene/tower.js       three.js のシーン本体：街区、ビル、延長後の仕上げ、四季
+scene/timeline.js    自由に見るモードのタイムライン
 scene/overlay.js     サービスの帯、時計、カウントダウン、フィルムグレイン
 src/page.html        ページのテンプレート
 src/render.ts        ページを描画（Worker とプレビューで共用）
+src/timeline-copy.ts 切り替えとタイムラインの各言語の文言
 src/index.ts         Worker
 scripts/configure.mjs  設定 -> dist/config.json と wrangler.toml
 scripts/preview.mjs    1 ファイルのプレビュー
 scripts/capture.mjs    README の画像を描画（.github/workflows/capture.yml で実行）
 ```
+
+## 2.2 の変更点
+
+- 自由に見るモードを追加しました。訪問者は右上で「時間どおり」と「自由に見る」を切り替え、タイムラインをドラッグ（または再生）してビルと街区を自分で建てられます。
+- 設定に省略可の `scene`（`mode`、`switch`）、プレビューに `?mode=clock|free` を追加しました。2.1 の設定はそのまま使え、時間どおりモードで始まります。
 
 ## 2.1 の変更点
 

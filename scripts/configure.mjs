@@ -30,6 +30,15 @@ for (const [lang, c] of Object.entries(cfg.copy || {})) for (const k of copyKeys
 if (!cfg.copy?.[cfg.defaultLanguage]) fail("defaultLanguage must be one of the copy languages");
 for (const k of ["title", "subject", "eta", "etaUnknown", "owner", "site"]) if (!str(cfg.notice?.[k])) fail(`notice.${k} is required`);
 if (!Array.isArray(cfg.notice.lines)) fail("notice.lines must be a list");
+if (cfg.scene !== undefined && (typeof cfg.scene !== "object" || cfg.scene === null)) fail("scene must be an object");
+if (cfg.scene?.mode !== undefined && !["clock", "free"].includes(cfg.scene.mode)) fail('scene.mode must be "clock" or "free"');
+if (cfg.scene?.switch !== undefined && typeof cfg.scene.switch !== "boolean") fail("scene.switch must be true or false");
+for (const [lang, c] of Object.entries(cfg.copy || {})) {
+  const t = c.timeline;
+  if (t === undefined) continue;
+  if (typeof t !== "object" || t === null) fail(`copy.${lang}.timeline must be an object`);
+  for (const [k, v] of Object.entries(t)) if (k === "amen" ? !(Array.isArray(v) && v.length === 6 && v.every(str)) : !str(v)) fail(`copy.${lang}.timeline.${k} must be ${k === "amen" ? "a list of 6 names" : "text"}`);
+}
 
 // Simple Icons slug -> export name: "apachekafka" -> siApachekafka
 const services = (cfg.services || []).map(({ icon, name }) => {
@@ -41,7 +50,7 @@ const services = (cfg.services || []).map(({ icon, name }) => {
 mkdirSync("dist", { recursive: true });
 const out = {
   passHosts: cfg.passHosts || [], from: cfg.from || "", until: cfg.until || "", timeZone: cfg.timeZone, defaultLanguage: cfg.defaultLanguage,
-  sites: cfg.sites, copy: cfg.copy, notice: cfg.notice, services,
+  sites: cfg.sites, copy: cfg.copy, notice: cfg.notice, services, scene: cfg.scene || {},
 };
 writeFileSync("dist/config.json", JSON.stringify(out, null, 2) + "\n");
 

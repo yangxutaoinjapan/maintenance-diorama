@@ -8,7 +8,7 @@
 <meta http-equiv="refresh" content="300">
 <title>{{TITLE}}</title>
 <style>
-:root{--ink:#eef2f8;--mute:rgba(214,222,238,.62);--line:rgba(214,222,238,.16);--amber:#ffb547;--bg:#0a0f1e;
+:root{--teal:#5cc6a8;--ink:#eef2f8;--mute:rgba(214,222,238,.62);--line:rgba(214,222,238,.16);--amber:#ffb547;--bg:#0a0f1e;
   --sans:"Inter","Helvetica Neue",system-ui,-apple-system,"Hiragino Sans","Noto Sans JP","PingFang SC","Microsoft YaHei",sans-serif;
   --mono:ui-monospace,"SF Mono","JetBrains Mono",Menlo,Consolas,monospace;--pad:clamp(16px,3.2vw,44px)}
 *{box-sizing:border-box}
@@ -44,6 +44,14 @@ header{display:flex;align-items:center;justify-content:space-between;gap:16px}
 .langs a{display:block;padding:7px 10px;border-radius:6px;color:var(--mute);text-decoration:none;letter-spacing:.04em}
 .langs a:hover,.langs a:focus-visible{color:var(--ink);background:rgba(255,255,255,.06);outline:none}
 .langs a[aria-current]{color:var(--amber)}
+/* the visitor's mode switch: same glass pill as the language menu */
+.msw{display:inline-flex;pointer-events:auto;padding:3px;border:1px solid var(--line);border-radius:999px;background:rgba(10,15,30,.35);backdrop-filter:blur(6px)}
+.msw[hidden]{display:none}
+.msw button{display:inline-flex;align-items:center;gap:6px;border:0;border-radius:999px;background:none;color:var(--mute);font:inherit;font-size:11px;letter-spacing:.08em;padding:4px 10px;cursor:pointer}
+.msw button svg{width:13px;height:13px;fill:none;stroke:currentColor;stroke-width:1.6}
+.msw button:hover{color:var(--ink)}
+.msw button[aria-pressed=true]{background:var(--amber);color:#1a1206}
+.msw button:focus-visible{outline:2px solid var(--amber);outline-offset:2px}
 .time{font-family:var(--mono);font-size:12px;color:var(--mute);letter-spacing:.08em;text-align:right}
 .time b{color:var(--ink);font-weight:500}
 main{align-self:end;max-width:min(680px,92vw);padding-bottom:clamp(14px,2.4vh,28px)}
@@ -54,7 +62,45 @@ main p{margin:14px 0 0;color:var(--mute);font-size:clamp(13px,1.05vw,15px);line-
 .eta{display:flex;flex-wrap:wrap;gap:10px 28px;margin-top:22px;padding-top:16px;border-top:1px solid var(--line);font-size:12px;color:var(--mute)}
 .eta span{display:block;font-size:10px;letter-spacing:.24em;text-transform:uppercase;margin-bottom:5px}
 .eta b{font-family:var(--mono);font-weight:500;font-size:15px;color:var(--ink);letter-spacing:.04em}
-footer{display:flex;align-items:flex-end;justify-content:space-between;gap:20px;border-top:1px solid var(--line);padding-top:14px}
+footer{position:relative;display:flex;align-items:flex-end;justify-content:space-between;gap:20px;border-top:1px solid var(--line);padding-top:14px}
+.end{display:flex;flex-direction:column;align-items:flex-end;gap:12px}
+/* free mode: the footer's top border becomes the timeline (scene/timeline.js) */
+.tl-line,.tl-read{display:none}
+.free footer{border-top-color:transparent}
+.free .tl-line{display:block;position:absolute;left:0;right:0;top:-16px;height:32px;pointer-events:auto}
+.free .tl-read{display:flex;align-items:center;gap:12px;pointer-events:auto}
+.tl-trk{position:absolute;inset:0;cursor:ew-resize;touch-action:none;outline:none}
+.tl-trk:focus-visible{outline:2px solid var(--amber);outline-offset:2px;border-radius:4px}
+.tl-trk i{position:absolute;top:50%;display:block}
+.tl-rail{left:0;right:0;height:1px;background:rgba(214,222,238,.22)}
+.tl-trk:hover .tl-rail,.tl-trk:focus-visible .tl-rail{height:2px;margin-top:-.5px;background:rgba(214,222,238,.4)}
+.tl-fill{left:0;height:2px;margin-top:-.5px;background:var(--amber);box-shadow:0 0 8px rgba(255,181,71,.45)}
+.tl-fill.ot{background:linear-gradient(to right,var(--amber) var(--cut),var(--teal) var(--cut));box-shadow:0 0 8px rgba(92,198,168,.4)}
+.tl-tick{width:1px;height:6px;margin-top:-3px;background:rgba(214,222,238,.35)}
+.tl-top{width:1px;height:12px;margin-top:-6px;background:var(--amber)}
+.tl-top span{position:absolute;bottom:calc(100% + 3px);left:50%;transform:translateX(-50%);font-size:10px;letter-spacing:.08em;color:var(--amber);white-space:nowrap;line-height:1}
+.tl-dot{width:4px;height:4px;margin:-2px 0 0 -2px;border-radius:50%;background:rgba(92,198,168,.55)}
+.tl-dot.on{background:var(--teal);box-shadow:0 0 6px var(--teal)}
+.tl-head{height:22px;width:1px;margin-top:-11px;background:#fff}
+.tl-head b{position:absolute;top:-4px;left:-4px;width:9px;height:9px;border-radius:50%;background:var(--amber);box-shadow:0 0 8px var(--amber);transition:transform .2s}
+.tl-head.ot b{background:var(--teal);box-shadow:0 0 8px var(--teal)}
+.tl-trk:hover .tl-head b,.tl-trk:focus-visible .tl-head b{transform:scale(1.3)}
+/* until first touched: a nudge, a ring and a light running along the line */
+.tl-fresh .tl-head{animation:tl-nudge 3.6s ease-in-out infinite}
+.tl-fresh .tl-head b::after{content:"";position:absolute;inset:-6px;border-radius:50%;border:1.5px solid var(--amber);animation:tl-ring 1.8s ease-out infinite}
+.tl-fresh .tl-rail{background:linear-gradient(90deg,transparent,rgba(255,214,150,.6),transparent) 0 0/30% 100% no-repeat,rgba(214,222,238,.22);animation:tl-sweep 3.6s linear infinite}
+@keyframes tl-ring{from{transform:scale(.6);opacity:.9}to{transform:scale(1.8);opacity:0}}
+@keyframes tl-nudge{0%,70%,100%{translate:0}80%{translate:6px}90%{translate:-3px}}
+@keyframes tl-sweep{from{background-position:-30% 0,0 0}to{background-position:130% 0,0 0}}
+.tl-play{flex:none;display:grid;place-items:center;width:30px;height:30px;padding:0;border-radius:50%;border:1px solid var(--line);background:rgba(10,15,30,.4);color:var(--ink);cursor:pointer}
+.tl-play svg{width:11px;height:11px;fill:currentColor}
+.tl-play:hover{border-color:rgba(255,181,71,.6)}
+.tl-play:focus-visible{outline:2px solid var(--amber);outline-offset:2px}
+.tl-big{font-weight:300;font-size:30px;line-height:1;font-variant-numeric:tabular-nums;letter-spacing:-.01em}
+.tl-big small{font-size:12px;color:var(--mute);margin-left:2px}
+.tl-big.ot{color:var(--teal)}
+.tl-sm{font-size:12px;color:var(--mute);letter-spacing:.04em}
+.tl-cue{font-size:11px;color:var(--amber);letter-spacing:.06em;white-space:nowrap}
 .svc-label{font-size:10px;letter-spacing:.26em;text-transform:uppercase;color:var(--mute);margin:0 0 10px}
 #svc{list-style:none;margin:0;padding:0;display:flex;flex-wrap:wrap;gap:6px 4px}
 #svc li{display:flex;align-items:center;justify-content:center;width:38px;height:38px;border-radius:10px;transition:background .6s,transform .6s}
@@ -67,17 +113,20 @@ footer{display:flex;align-items:flex-end;justify-content:space-between;gap:20px;
 .hint i{display:inline-block;width:16px;height:24px;border:1px solid var(--mute);border-radius:8px;position:relative}
 .hint i::after{content:"";position:absolute;left:50%;top:5px;width:2px;height:5px;margin-left:-1px;background:var(--mute);border-radius:1px;animation:wheel 1.8s infinite}
 @keyframes wheel{to{transform:translateY(7px);opacity:0}}
-.no-webgl canvas,.no-webgl .hint{display:none}
+.no-webgl canvas,.no-webgl .hint,.no-webgl .msw,.no-webgl .tl-line,.no-webgl .tl-read{display:none}
 .no-webgl .frame{background:radial-gradient(90% 70% at 50% 40%,#17203a,#0a0f1e)}
 @media (max-width:720px){
   .time .full{display:none}.mark .chip{display:none}
   h1{font-size:clamp(26px,8vw,36px)}main p{font-size:13px}
   footer{flex-direction:column;align-items:flex-start}.hint{display:none}
+  .end{order:-1;align-items:flex-start}html:not(.free) .end{display:none}
+  .right{gap:10px}.msw button span{display:none}.msw button{padding:7px 10px}.msw button svg{width:15px;height:15px}
+  .tl-big{font-size:26px}
   #svc li{width:30px;height:30px}#svc svg{width:15px;height:15px}
   .frame{background:radial-gradient(120% 80% at 50% 30%,transparent 45%,rgba(3,4,10,.8) 100%),linear-gradient(to bottom,rgba(3,4,10,.7),transparent 14%,transparent 40%,rgba(3,4,10,.92) 70%)}
 }
 @media (max-height:560px) and (min-width:721px){main p{display:none}footer .svc-label{display:none}}
-@media (prefers-reduced-motion:reduce){.frame::after,.dot,.hint i::after{animation:none}.ui>*,canvas{transition:none}}
+@media (prefers-reduced-motion:reduce){.frame::after,.dot,.hint i::after,.tl-fresh .tl-head,.tl-fresh .tl-head b::after,.tl-fresh .tl-rail{animation:none}.ui>*,canvas{transition:none}}
 </style>
 <script>window.MAINTENANCE={{DATA_JSON}};</script>
 </head>
@@ -88,6 +137,7 @@ footer{display:flex;align-items:flex-end;justify-content:space-between;gap:20px;
   <header>
     <div class="mark"><b>{{WORDMARK}}</b><span class="chip"><span class="dot"></span>{{STATUS}}</span></div>
     <div class="right">
+      <div class="msw" id="msw" role="group" hidden></div>
       <details class="langs"><summary>{{LANG_LABEL}}</summary><ul>{{LANG_LINKS}}</ul></details>
       <div class="time"><span class="full">{{TZ_LABEL}} </span><b id="clock">--:--:--</b></div>
     </div>
@@ -102,8 +152,9 @@ footer{display:flex;align-items:flex-end;justify-content:space-between;gap:20px;
     </div>
   </main>
   <footer>
+    <div class="tl-line" id="tl-line"></div>
     <div><p class="svc-label">{{SERVICES}}<span id="svc-now"></span></p><ul id="svc" aria-label="{{SERVICES}}"></ul></div>
-    <div class="hint"><i></i>{{HINT}}</div>
+    <div class="end"><div class="tl-read" id="tl-read"></div><div class="hint"><i></i>{{HINT}}</div></div>
   </footer>
 </div>
 <noscript><style>canvas,.hint{display:none}.ui>*{opacity:1;transform:none}</style></noscript>
