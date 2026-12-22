@@ -1,7 +1,11 @@
 // Renders the maintenance page for one request. Pure: the Worker and the
 // local preview (scripts/preview.mjs) both call it, so the preview is the page.
 import PAGE from "./page.html";
+import STREET from "./street.html";
 import type { Config, Copy } from "./config";
+import { resolveWorks } from "./schedule.ts";
+import { stepNames, streetCopy } from "./street-copy.ts";
+import { esc, summaryOf, timetable } from "./street-view.ts";
 import { timelineCopy } from "./timeline-copy";
 
 export function hostMatches(host: string, pattern: string): boolean {
@@ -53,10 +57,6 @@ function pageDate(iso: string, timeZone: string, lang: string): string | null {
   return new Intl.DateTimeFormat(lang, { timeZone, month: "short", day: "numeric", hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).format(new Date(iso));
 }
 
-function esc(s: string): string {
-  return s.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]!);
-}
-
 export interface RenderInput {
   config: Config;
   host: string;
@@ -64,10 +64,18 @@ export interface RenderInput {
   lang?: string | null; // ?lang= from the URL
   until?: string; // overrides config.until (Worker variable MAINTENANCE_UNTIL)
   from?: string; // overrides config.from (Worker variable MAINTENANCE_FROM)
+  works?: string; // changes to config.works on the day (Worker variable MAINTENANCE_WORKS)
+  now?: number; // the moment the page is drawn for, in ms
   sceneSrc: string;
 }
 
-export function renderPage({ config, host, acceptLanguage, lang: explicit, until, from, sceneSrc }: RenderInput): string {
+// With config.works the page is a street with one building for each service;
+// without it, the office tower for the platform as a whole.
+export function renderPage(input: RenderInput): string {
+  return input.config.works?.length ? renderStreet(input) : renderTower(input);
+}
+
+function renderTower({ config, host, acceptLanguage, lang: explicit, until, from, sceneSrc }: RenderInput): string {
   const site = config.sites.find((s) => s.hosts.some((p) => hostMatches(host, p))) ?? config.sites[0];
   const brand = site.brand;
   const lang = pickLang(config, acceptLanguage, explicit);
@@ -113,9 +121,44 @@ export function renderPage({ config, host, acceptLanguage, lang: explicit, until
     TZ_LABEL: esc(tz.label),
     SCENE_SRC: esc(sceneSrc),
     LANG_LABEL: esc(c.label || lang),
-    LANG_LINKS: Object.entries(config.copy).map(([code, x]) =>
-      `<li><a href="?lang=${esc(encodeURIComponent(code))}" hreflang="${esc(code)}" lang="${esc(code)}"${code === lang ? ' aria-current="true"' : ""}>${esc(x.label || code)}</a></li>`).join(""),
-    DATA_JSON: JSON.stringify(data).replace(/</g, "\\u003c"),
+    LANG_LINKS: langLinks(config, lang),
+    DATA_JSON: json(data),
   };
-  return (PAGE as string).replace(/\{\{([A-Z_]+)\}\}/g, (m, k: string) => vars[k] ?? m);
+  return put(PAGE as string, vars);
+}
+
+const put = (page: string, vars: Record<string, string>) => page.replace(/\{\{([A-Z_]+)\}\}/g, (m, k: string) => vars[k] ?? m);
+const json = (data: unknown) => JSON.stringify(data).replace(/</g, "\\u003c");
+const langLinks = (config: Config, lang: string) => Object.entries(config.copy).map(([code, x]) =>
+  `<li><a href="?lang=${esc(encodeURIComponent(code))}" hreflang="${esc(code)}" lang="${esc(code)}"${code === lang ? ' aria-current="true"' : ""}>${esc(x.label || code)}</a></li>`).join("");
+
+function renderStreet({ config, host, acceptLanguage, lang: explicit, until, from, works: overrides, now = Date.now(), sceneSrc }: RenderInput): string {
+  const site = config.sites.find((s) => s.hosts.some((p) => hostMatches(host, p))) ?? config.sites[0];
+  const lang = pickLang(config, acceptLanguage, explicit);
+  const c: Copy = config.copy[lang], copy = streetCopy(lang, c.street), tz = config.timeZone;
+  const works = resolveWorks({
+    works: config.works!, lang, defaultLanguage: config.defaultLanguage,
+    from: from || config.from, until: until || config.until, overrides, stepNames: stepNames(lang),
+  });
+  return put(STREET as string, {
+    LANG: esc(lang),
+    UNTIL_ISO: esc(until || config.until || ""),
+    TITLE: esc(`${c.title} — ${site.brand}`),
+    WORDMARK: esc(site.brand),
+    HEADLINE: esc(c.headline),
+    SUMMARY: esc(summaryOf(works, now, copy)),
+    BODY: esc(c.body),
+    SERVICES: esc(c.services),
+    HINT: esc(copy.hint),
+    ALL: esc(copy.all),
+    READ: esc(copy.read),
+    ZOOM_IN: esc(copy.zoomIn),
+    ZOOM_OUT: esc(copy.zoomOut),
+    TIMETABLE: timetable({ works, now, copy, timeZone: tz.id }),
+    TZ_LABEL: esc(tz.label),
+    LANG_LABEL: esc(c.label || lang),
+    LANG_LINKS: langLinks(config, lang),
+    SCENE_SRC: esc(sceneSrc),
+    DATA_JSON: json({ timeZone: tz.id, services: config.services, works, street: copy }),
+  });
 }

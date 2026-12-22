@@ -1,5 +1,6 @@
 // Reads the operator's config and writes what the Worker is built from:
 //   dist/config.json  page text, sites, pass-through hosts, resolved service icons
+//   dist/scene.entry.js  which scene goes into the bundle: the tower, or the street when the config has works
 //   wrangler.toml     Worker name, routes, MAINTENANCE_FROM and MAINTENANCE_UNTIL (generated; not committed)
 //
 // The on/off switch, the MAINTENANCE variable, is deliberately not written here:
@@ -40,6 +41,43 @@ for (const [lang, c] of Object.entries(cfg.copy || {})) {
   for (const [k, v] of Object.entries(t)) if (k === "amen" ? !(Array.isArray(v) && v.length === 6 && v.every(str)) : !str(v)) fail(`copy.${lang}.timeline.${k} must be ${k === "amen" ? "a list of 6 names" : "text"}`);
 }
 
+for (const [lang, c] of Object.entries(cfg.copy || {})) {
+  if (c.street === undefined) continue;
+  if (typeof c.street !== "object" || c.street === null || !Object.values(c.street).every(str)) fail(`copy.${lang}.street must be an object of texts, e.g. { "notice": "Notice of works" }`);
+}
+
+// ---------- works: one entry for each service (src/schedule.ts) ----------
+const works = cfg.works;
+if (works !== undefined) {
+  if (!Array.isArray(works) || !works.length) fail("works must be a list with at least one service");
+  const text = (v) => str(v) || (typeof v === "object" && v !== null && !Array.isArray(v) && Object.values(v).length > 0 && Object.values(v).every(str));
+  const LIMIT = { building: 7, room: 3, network: 1 }, count = { building: 0, room: 0, network: 0 }, ids = new Set();
+  works.forEach((w, i) => {
+    const bad = (msg) => fail(`works[${i}]${str(w?.id) ? ` (${w.id})` : ""}: ${msg}`);
+    if (typeof w !== "object" || w === null) bad("must be an object");
+    if (!str(w.id) || !/^[a-z0-9][a-z0-9_-]*$/i.test(w.id)) bad("id is required: letters, digits, - and _");
+    if (ids.has(w.id)) bad("this id is used twice");
+    ids.add(w.id);
+    if (!text(w.name)) bad("name is required: a text, or one for each language");
+    if (w.content !== undefined && !text(w.content)) bad("content must be a text, or one for each language");
+    if (w.model !== undefined && !(w.model in LIMIT)) bad('model must be "building", "room" or "network"');
+    count[w.model || "building"]++;
+    if (w.state !== undefined && !["maintenance", "building"].includes(w.state)) bad('state must be "maintenance" or "building"');
+    for (const k of ["from", "until"]) if (w[k] !== undefined && (!str(w[k]) || isNaN(Date.parse(w[k])))) bad(`${k} must be an ISO 8601 time`);
+    const from = w.from || (w.state === "building" ? "" : cfg.from), until = w.until || (w.state === "building" ? "" : cfg.until);
+    if (from && until && Date.parse(from) >= Date.parse(until)) bad("from must be before until");
+    if (w.steps !== undefined && (!Array.isArray(w.steps) || w.steps.length < 2 || w.steps.length > 8 || !w.steps.every((s) => text(s?.name) && (s.minutes === undefined || s.minutes > 0)))) bad("steps must be a list of 2 to 8 { name, minutes }");
+    if (w.step !== undefined && !(Number.isInteger(w.step) && w.step >= 1 && w.step <= (w.steps?.length || 6))) bad(`step must be a whole number from 1 to ${w.steps?.length || 6}`);
+    if (w.percent !== undefined && !(typeof w.percent === "number" && w.percent >= 0 && w.percent <= 100)) bad("percent must be a number from 0 to 100");
+    if (w.done !== undefined && typeof w.done !== "boolean" && (!str(w.done) || isNaN(Date.parse(w.done)))) bad("done must be true, or the ISO 8601 time it was finished");
+    if (w.look !== undefined && !(Number.isInteger(w.look) && w.look >= 0 && w.look <= 6)) bad("look must be a whole number from 0 to 6");
+    if (w.color !== undefined && !/^#[0-9a-f]{6}$/i.test(w.color)) bad("color must be #rrggbb");
+  });
+  for (const k in LIMIT) if (count[k] > LIMIT[k]) fail(`works: at most ${LIMIT[k]} with model "${k}" (found ${count[k]})`);
+  const rooms = new Set(works.filter((w) => w.model === "room").map((w) => w.id));
+  for (const w of works) if (w.uses !== undefined && !(Array.isArray(w.uses) && w.uses.every((id) => rooms.has(id)))) fail(`works (${w.id}): uses must list ids of works with model "room"`);
+}
+
 // Simple Icons slug -> export name: "apachekafka" -> siApachekafka
 const services = (cfg.services || []).map(({ icon, name }) => {
   const si = icons[`si${icon.charAt(0).toUpperCase()}${icon.slice(1)}`];
@@ -51,8 +89,10 @@ mkdirSync("dist", { recursive: true });
 const out = {
   passHosts: cfg.passHosts || [], from: cfg.from || "", until: cfg.until || "", timeZone: cfg.timeZone, defaultLanguage: cfg.defaultLanguage,
   sites: cfg.sites, copy: cfg.copy, notice: cfg.notice, services, scene: cfg.scene || {},
+  ...(works ? { works } : {}),
 };
 writeFileSync("dist/config.json", JSON.stringify(out, null, 2) + "\n");
+writeFileSync("dist/scene.entry.js", `import "../scene/${works ? "street" : "diorama"}.js";\n`);
 
 const q = (s) => JSON.stringify(s);
 writeFileSync("wrangler.toml", `# Generated by scripts/configure.mjs from ${path} -- edit that file instead.
@@ -74,4 +114,4 @@ command = "npm run build"
 MAINTENANCE_FROM = ${q(cfg.from || "")}
 MAINTENANCE_UNTIL = ${q(cfg.until || "")}
 `);
-console.log(`configured from ${resolve(path)}: ${cfg.routes.length} route(s), ${services.length} service icon(s)`);
+console.log(`configured from ${resolve(path)}: ${cfg.routes.length} route(s), ${services.length} service icon(s), ${works ? `a street of ${works.length} service(s)` : "the tower"}`);

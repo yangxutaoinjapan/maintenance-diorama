@@ -35,6 +35,11 @@ strip of the services your platform runs.
   between following the clock and exploring freely. In free mode the line
   above the footer becomes a timeline: drag it, or press play, from the empty
   site through topping out to the finished block.
+- **Or one building for each service.** List your services under `works` and the
+  page becomes a street instead of the tower: each service is a building going
+  up with its own content, hours and steps, and the shared network and machine
+  halls are worked on underground. It also suits services that are still being
+  built. See [One building for each service](#one-building-for-each-service).
 - **Alive, but calm.** Rain, climbing tower cranes, welding sparks, traffic and
   signals, and a four-season cycle (cherry blossom, summer rain, autumn
   leaves, snow). Drag to orbit, scroll to zoom.
@@ -103,6 +108,7 @@ the generated file.
 | `notice` | Text of the notice board at the street corner: `title`, `subject`, `lines`, `eta`, `etaUnknown`, `owner`, `site`; `{brand}` and `{end}` are filled in. `address` is accepted but no longer shown (it was the street plate in 1.x) |
 | `services` | `[{ icon, name }]`, where `icon` is a [Simple Icons](https://simpleicons.org) slug |
 | `scene` | Optional. `mode`: which mode a visitor starts in, `"clock"` (default: the tower follows the window) or `"free"` (the visitor drags a timeline). `switch`: show the visitor's mode switch at the top right (default `true`; `false` keeps everyone in `mode`) |
+| `works` | Optional. One entry for each service; the page becomes a street, see [below](#one-building-for-each-service) |
 
 To add a language, add an entry to `copy` keyed by its BCP 47 tag (`pt-BR`,
 `it`, ...). Dates use built-in formats for ja, zh, ko and en and
@@ -136,6 +142,66 @@ five-minute refresh doesn't undo it.
 The clock, the expected end, the countdown and the notice board keep real time
 in both modes. Without WebGL the switch and timeline are not shown.
 
+## One building for each service
+
+![The street page: five buildings, the shared tunnel and two machine halls, with the timetable below](docs/street.png)
+
+With `works` in the config the page shows a street: every service is its own
+building site with its own steps, and a timetable below the model shows all of
+them. `maintenance.street.example.json` is a complete example with eight made-up
+services:
+
+```bash
+MAINTENANCE_CONFIG=maintenance.street.example.json npm run build && npm run preview
+```
+
+```json
+"works": [
+  { "id": "network", "model": "network", "name": "Network", "content": "Replacing the trunk cables",
+    "from": "2026-10-01T00:45:00+09:00", "until": "2026-10-01T03:00:00+09:00" },
+  { "id": "db", "model": "room", "name": "Database", "content": "New storage engine" },
+  { "id": "orders", "name": { "en": "Orders", "ja": "注文と決済" }, "content": "Moving to a new payment channel",
+    "uses": ["db"], "steps": [{ "name": "Pausing orders", "minutes": 15 }, { "name": "Switching over", "minutes": 60 }] },
+  { "id": "support", "state": "building", "name": "Support", "content": "First version", "step": 3 }
+]
+```
+
+| Key | Meaning |
+|---|---|
+| `id` | Required. Letters, digits, `-` and `_` |
+| `name`, `content` | The service, and what is being done to it: the two lines on its notice board. One text, or one for each language. `name` is required |
+| `model` | `"building"` (default, up to 7), `"room"`: a machine hall under the street, for databases and compute (up to 3), or `"network"`: the tunnel everything shares (1) |
+| `state` | `"maintenance"` (default), or `"building"` for a service that is still in development |
+| `from`, `until` | Its own times, ISO 8601. In maintenance they default to the page's `from` and `until` |
+| `steps` | 2 to 8 `{ name, minutes }`, in order; `minutes` is each step's share of the time. Without it the six steps of the model are used, named in the visitor's language |
+| `step`, `percent` | Fixes the current step (from 1), and how far into it, instead of reading them off the clock. This is how a service without dates shows its progress |
+| `done` | `true`, or the time it was finished |
+| `uses` | Ids of the halls a building runs on (default: all). A finished building keeps its lights off until the network and these halls are finished too |
+| `look`, `color` | Which of the seven buildings (0 to 6) and its colour (`#rrggbb`). By default both go in order |
+
+- **Time alone never finishes a service.** At its planned end the building waits
+  with the lights off, and the timetable counts the overrun, until you mark it
+  done.
+- **On the day**, set the Worker variable `MAINTENANCE_WORKS` in the dashboard
+  instead of deploying: `login=done, db+30m, cpu=4` finishes `login`, moves the
+  end of `db` by 30 minutes and puts `cpu` at step 4. Open pages pick it up
+  within five minutes. Clear the variable afterwards, or it applies to the next
+  window as well.
+- **Services in development.** When every entry is `"building"`, nothing is down,
+  so the page is sent with HTTP 200 and no `Retry-After`. API and JSON requests
+  still get the 503.
+- **Notice boards.** The only text in the model is on the notice board beside
+  each site, at real-life size. Click a building, scroll with Ctrl held, pinch,
+  or use the + and − buttons to go closer and read it. The timetable shows the
+  progress and cannot be dragged.
+- **What the street page doesn't use:** `notice`, `scene`, and from `copy` the
+  keys `status`, `eyebrow`, `etaLabel`, `soon`, `left`, `hint` and `timeline`.
+  Its own words are built in for the eight languages; override them with
+  `copy.<language>.street` (keys in `src/street-copy.ts`).
+
+In the preview, `?progress=` runs from 0 to 1.2 over the whole timetable;
+`?season=` and `?still=1` work as below.
+
 ## Preview options
 
 `npm run preview -- <host> <language>` renders the page for one host and
@@ -163,15 +229,31 @@ scene/district.js    the business district around the block, and the station bel
 scene/works.js       the building site: yards, machines, hoarding, street works
 scene/dining.js      the restaurants and convenience stores on the ground floors
 scene/timeline.js    the free-mode timeline
+scene/street.js      the street page: timetable, zoom, notice boards
+scene/street/        its three.js scene: the buildings, the halls, the tunnel, the boards
 scene/overlay.js     service strip, clock, countdown, film grain
 src/page.html        the page template
 src/render.ts        renders the page (shared by the Worker and the preview)
 src/timeline-copy.ts words for the mode switch and timeline, per language
+src/schedule.ts      a service's times, steps and state
+src/street.html      the street page's template (words in src/street-copy.ts, timetable in src/street-view.ts)
 src/index.ts         the Worker
+test/                tests of the above, `npm test`
 scripts/configure.mjs  config -> dist/config.json + wrangler.toml
 scripts/preview.mjs    single-file preview
 scripts/capture.mjs    README pictures (run by .github/workflows/capture.yml)
 ```
+
+## Changes in 2.5
+
+- New optional config `works`: one building for each service on a shared street,
+  with the network tunnel and machine halls underground, each with its own
+  content, hours and steps, a notice board and a line in the timetable. Works
+  for services in development too.
+- New Worker variable `MAINTENANCE_WORKS` to finish, move or step single
+  services without a deploy.
+- Without `works` the page is the 2.4 tower, unchanged.
+- `npm test` runs the new tests; they need no installed packages.
 
 ## Changes in 2.4
 

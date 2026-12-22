@@ -4,6 +4,12 @@ name: capture
 # uploads the frames. Run it by hand from the Actions tab.
 on:
   workflow_dispatch:
+    inputs:
+      page:
+        description: "tower: the README pictures. street: the page with one building for each service, in three languages"
+        type: choice
+        options: [tower, street]
+        default: tower
 
 permissions:
   contents: read
@@ -23,7 +29,10 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci
-      - run: npm run build && npm run preview
+      - run: npm run build && npm run preview -- example.com "$CAPTURE_TAG"
+        env:
+          MAINTENANCE_CONFIG: ${{ inputs.page == 'street' && 'maintenance.street.example.json' || 'maintenance.config.example.json' }}
+          CAPTURE_TAG: ${{ inputs.page == 'street' && fromJSON('["en", "ja", "zh"]')[matrix.shard] || '' }}
       # the page text is Japanese by default; the runner has no CJK fonts
       - run: sudo apt-get update -q && sudo apt-get install -y -q fonts-noto-cjk
       # Playwright only drives the Chrome that the runner already has
@@ -34,6 +43,8 @@ jobs:
         env:
           CAPTURE_SHARDS: "3"
           CAPTURE_SHARD: ${{ matrix.shard }}
+          CAPTURE_PAGE: ${{ inputs.page }}
+          CAPTURE_TAG: ${{ fromJSON('["en", "ja", "zh"]')[matrix.shard] }}
       - uses: actions/upload-artifact@v4
         if: always()
         with:

@@ -1,5 +1,7 @@
 // Shape of dist/config.json, written by scripts/configure.mjs from the
 // operator's maintenance.config.json (service icons already resolved).
+import type { WorkConfig } from "./schedule.ts";
+import type { StreetCopy } from "./street-copy.ts";
 import type { TimelineCopy } from "./timeline-copy";
 
 export interface Copy {
@@ -15,6 +17,7 @@ export interface Copy {
   services: string;
   hint: string;
   timeline?: Partial<TimelineCopy>; // words for the mode switch and timeline; built in for the shipped languages
+  street?: Partial<StreetCopy>; // words of the street page, likewise
 }
 
 export interface Notice {
@@ -44,6 +47,7 @@ export interface Config {
   copy: Record<string, Copy>;
   notice: Notice;
   services: Service[];
+  works?: WorkConfig[]; // one entry for each service: the page becomes a street, one building each
   scene?: {
     mode?: "clock" | "free"; // which mode a visitor starts in (default "clock")
     switch?: boolean; // show the visitor's mode switch (default true)

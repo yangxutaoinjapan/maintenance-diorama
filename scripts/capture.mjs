@@ -2,6 +2,8 @@
 //   frames/NN-<progress>-<season>.png   the build from an empty site to the finished block,
 //                                       one season per quarter (spring, summer, autumn, winter)
 //   frames/screenshot.png               the full page, part-way through the build
+// or, with CAPTURE_PAGE=street and a preview built from a config with works:
+//   frames/street-<name>.png            the whole street, a notice board up close, a phone
 // Run after `npm run build && npm run preview`. Needs Playwright and an installed
 // Chrome (the GitHub runner has one); .github/workflows/capture.yml runs it.
 // The GIF is put together from the frames afterwards (see the workflow).
@@ -28,12 +30,12 @@ page.on("pageerror", (e) => console.log("page exception:", e.stack || e.message)
 mkdirSync("frames", { recursive: true });
 
 // wait until the scene has drawn enough frames for the camera to settle on the new framing
-async function settle(frames, minMs) {
+async function settle(frames, minMs, tab = page) {
   const t0 = Date.now();
-  await page.waitForFunction(() => document.documentElement.classList.contains("ready"));
-  await page.evaluate((n) => new Promise((ok) => { let k = 0; const step = () => (++k >= n ? ok() : requestAnimationFrame(step)); requestAnimationFrame(step); }), frames);
+  await tab.waitForFunction(() => /\b(ready|live|off)\b/.test(document.documentElement.className));
+  await tab.evaluate((n) => new Promise((ok) => { let k = 0; const step = () => (++k >= n ? ok() : requestAnimationFrame(step)); requestAnimationFrame(step); }), frames);
   const left = minMs - (Date.now() - t0);
-  if (left > 0) await page.waitForTimeout(left);
+  if (left > 0) await tab.waitForTimeout(left);
 }
 
 async function shot(query, file) {
@@ -42,6 +44,26 @@ async function shot(query, file) {
   await settle(55, 5000);
   await page.screenshot({ path: file });
   console.log(`${file}  ?${query}  ${((Date.now() - t0) / 1000).toFixed(1)}s`);
+}
+
+if (process.env.CAPTURE_PAGE === "street") { // the street page (one building for each service)
+  const tag = process.env.CAPTURE_TAG ? `-${process.env.CAPTURE_TAG}` : "";
+  let tab;
+  const look = async (name) => { await settle(60, 5000, tab); await tab.screenshot({ path: `frames/street${tag}-${name}.png` }); console.log(name); };
+  // a new tab each time: the page remembers what the visitor was looking at
+  const open = async (query, width = W, height = H) => {
+    await tab?.close(); tab = await browser.newPage({ viewport: { width, height }, deviceScaleFactor: 1 });
+    tab.on("console", (m) => { if (m.type() === "error") console.log("page error:", m.text()); });
+    tab.on("pageerror", (e) => { throw e; });
+    await tab.goto(`${base}?${query}`, { waitUntil: "load" });
+  };
+  await open("season=spring&still=1"); await look("whole");
+  await tab.click(".row.run .who >> nth=0"); await look("focus");
+  await tab.click("#read"); await look("board");
+  await open("season=winter&still=1&progress=0.8"); await look("late");
+  await open("season=autumn&still=1", 390, 844); await look("phone");
+  if (await tab.evaluate(() => document.documentElement.classList.contains("off"))) throw new Error("the scene did not start");
+  await browser.close(); server.close(); process.exit(0);
 }
 
 if (SHARD === 0) await shot("progress=0.6&season=spring&still=1", "frames/screenshot.png");

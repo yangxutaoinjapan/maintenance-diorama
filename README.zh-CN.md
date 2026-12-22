@@ -23,6 +23,9 @@
   游乐场里的孩子，下雨下雪时撑起伞。
 - **也可以自己盖。** 右上角的切换按钮让访客在「跟随时间」和「自由浏览」之间选择。
   自由浏览时，页脚上方的细线变成时间轴：拖动它或按播放，从空地一路看到封顶，再到街区完工。
+- **也可以每个服务一栋楼。** 在配置里用 `works` 列出你的服务，页面就从一栋大楼变成一条街：
+  每个服务是一处单独的工地，有自己的维护内容、时长和步骤，共用的网络和机房在地下施工。
+  还在开发中的服务也能用。见[每个服务一栋楼](#每个服务一栋楼)。
 - **有动感但不喧闹。** 雨、随楼爬升的塔吊、焊接火花、车流和红绿灯，以及四季轮转
   （樱花、夏雨、红叶、雪）。拖动旋转，滚轮缩放。
 - **可降级。** 文字是真正的 HTML，没有 WebGL 或 JavaScript 也能阅读；遵循
@@ -82,6 +85,7 @@ MAINTENANCE_CONFIG=../ops/maintenance.config.json npm run on
 | `notice` | 街角告示牌的文字：`title`、`subject`、`lines`、`eta`、`etaUnknown`、`owner`、`site`，`{brand}` 和 `{end}` 会被替换。`address` 是 1.x 电线杆上的地址牌，2.0 不再显示（保留着也没关系） |
 | `services` | `[{ icon, name }]`，`icon` 是 [Simple Icons](https://simpleicons.org) 的 slug |
 | `scene` | 可选。`mode`：访客打开时的模式，`"clock"`（默认，按维护时间盖）或 `"free"`（访客自己拖时间轴）。`switch`：是否在右上角显示切换按钮（默认 `true`；`false` 则所有人固定在 `mode`） |
+| `works` | 可选。每个服务一项，填了以后页面变成一条街，见[下文](#每个服务一栋楼) |
 
 添加语言：在 `copy` 里以 BCP 47 标签（如 `pt-BR`、`it`）为键新增一项即可。日期对
 ja、zh、ko、en 使用内置格式，其他语言使用 `Intl.DateTimeFormat`。
@@ -99,6 +103,54 @@ ja、zh、ko、en 使用内置格式，其他语言使用 `Intl.DateTimeFormat`�
 - **自由浏览：** 页脚上方的细线变成时间轴，左端是着工，中间的标记是封顶，右端是全部完工；右下角用大字显示现在几层，或正在完成哪一处配套。可以拖动、用方向键（盖楼时一次一层，封顶后一次一处），或按播放用大约 1 分钟看完整个过程。切换过来时从按时间算出的位置开始，楼不会突然变样。访客第一次碰它之前，播放头会轻轻晃动，线上有一道光扫过，提示这里可以拖。
 
 时钟、预计恢复时间、倒计时和告示牌在两种模式下都按真实时间显示。不支持 WebGL 时不显示切换按钮和时间轴。
+
+## 每个服务一栋楼
+
+![施工街页面：五栋楼、共用的地下管廊和两间机房，下面是时间表](docs/street.png)
+
+配置里有 `works` 时，页面显示一条街：每个服务是一处单独的工地，按自己的步骤施工，模型下方的时间表列出所有服务。
+`maintenance.street.example.json` 是一份完整的例子，里面有 8 个虚构的服务：
+
+```bash
+MAINTENANCE_CONFIG=maintenance.street.example.json npm run build && npm run preview
+```
+
+```json
+"works": [
+  { "id": "network", "model": "network", "name": "网络", "content": "更换主干线缆",
+    "from": "2026-10-01T00:45:00+09:00", "until": "2026-10-01T03:00:00+09:00" },
+  { "id": "db", "model": "room", "name": "数据库", "content": "升级存储版本" },
+  { "id": "orders", "name": { "zh": "订单支付", "en": "Orders" }, "content": "切换到新的支付通道",
+    "uses": ["db"], "steps": [{ "name": "暂停下单", "minutes": 15 }, { "name": "切换通道", "minutes": 60 }] },
+  { "id": "support", "state": "building", "name": "后台客服", "content": "第一版开发中", "step": 3 }
+]
+```
+
+| 键 | 含义 |
+|---|---|
+| `id` | 必填。字母、数字、`-` 和 `_` |
+| `name`、`content` | 服务名和施工内容，也就是公告板上的两行字。可以写一段文字，也可以每种语言各写一段。`name` 必填 |
+| `model` | `"building"`（默认，街上的楼，最多 7 栋）、`"room"`（地下机房，适合数据库和计算，最多 3 间）或 `"network"`（大家共用的地下管廊，1 条） |
+| `state` | `"maintenance"`（默认，维护中）或 `"building"`（还在开发中） |
+| `from`、`until` | 这个服务自己的起止时间（ISO 8601）。维护中的服务不填时，用页面的 `from` 和 `until` |
+| `steps` | 2 到 8 个 `{ name, minutes }`，按顺序排列；`minutes` 是每一步占多少时间。不填时用模型自带的 6 步，名称跟随访客的语言 |
+| `step`、`percent` | 直接指定现在是第几步（从 1 开始）、这一步做了百分之几，不再按时间算。没有日期的服务靠它显示进度 |
+| `done` | `true`，或者完成的时间 |
+| `uses` | 这栋楼用到的机房的 `id`（默认全部）。楼完工以后，要等网络和这些机房也完工才会亮灯 |
+| `look`、`color` | 用 7 种楼里的哪一种（0 到 6）和颜色（`#rrggbb`），默认都按顺序分配 |
+
+- **时间到了不会自动算完成。** 到了预计结束时间，楼会停在熄灯的状态，时间表开始显示超时，直到你把它标为完成。
+- **维护当天改进度不用重新部署。** 在面板上设置 Worker 变量 `MAINTENANCE_WORKS`，例如 `login=done, db+30m, cpu=4`：
+  `login` 完成，`db` 的结束时间推后 30 分钟，`cpu` 到第 4 步。已经打开的页面 5 分钟内会更新。维护结束后请清空这个变量，
+  否则下次维护还会生效。
+- **开发中的服务。** 所有服务都是 `"building"` 时，没有东西停机，所以页面以 HTTP 200 返回，也不带 `Retry-After`。
+  API 和 JSON 请求仍然收到 503。
+- **公告板。** 模型上只有每处工地旁边的公告板有字，大小按现实比例。想看清楚，可以点一下楼，按住 Ctrl 滚动、
+  双指捏合，或者用 + 和 − 按钮放大。时间表只显示进度，不能拖动。
+- **这个页面用不到的配置：** `notice`、`scene`，以及 `copy` 里的 `status`、`eyebrow`、`etaLabel`、`soon`、`left`、`hint`、`timeline`。
+  它自己的文字已内置 8 种语言，可以用 `copy.<语言>.street` 修改（键见 `src/street-copy.ts`）。
+
+预览时，`?progress=` 从 0 到 1.2，对应整张时间表；`?season=` 和 `?still=1` 的用法和下面一样。
 
 ## 预览
 
@@ -125,15 +177,27 @@ scene/district.js    大楼周围的商务区和地下车站
 scene/works.js       工地：堆场、机械、围挡、道路施工
 scene/dining.js      开在写字楼首层的餐厅和便利店
 scene/timeline.js    自由浏览的时间轴
+scene/street.js      施工街页面：时间表、缩放、公告板
+scene/street/        施工街的 three.js 场景：楼、机房、管廊、公告板
 scene/overlay.js     服务图标条、时钟、倒计时、胶片颗粒
 src/page.html        页面模板
 src/render.ts        渲染页面（Worker 和预览共用）
 src/timeline-copy.ts 切换按钮和时间轴的各语言文字
+src/schedule.ts      每个服务的时间、步骤和状态
+src/street.html      施工街页面模板（文字在 src/street-copy.ts，时间表在 src/street-view.ts）
 src/index.ts         Worker
+test/                以上部分的测试，用 `npm test` 运行
 scripts/configure.mjs  配置 -> dist/config.json 和 wrangler.toml
 scripts/preview.mjs    单文件预览
 scripts/capture.mjs    渲染 README 图片（由 .github/workflows/capture.yml 运行）
 ```
+
+## 2.5 的变化
+
+- 新增可选配置 `works`：每个服务一栋楼，排在同一条街上，网络管廊和机房在地下。每个服务有自己的内容、时长、步骤、公告板和时间表里的一行。开发中的服务也能用。
+- 新增 Worker 变量 `MAINTENANCE_WORKS`，不用部署就能把单个服务标为完成、改结束时间或改步骤。
+- 不写 `works` 时，页面还是 2.4 的大楼，没有变化。
+- `npm test` 运行新增的测试，不需要安装任何依赖。
 
 ## 2.4 的变化
 
