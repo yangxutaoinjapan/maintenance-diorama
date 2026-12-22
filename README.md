@@ -3,7 +3,7 @@
 **English** · [日本語](README.ja.md) · [简体中文](README.zh-CN.md)
 
 A cinematic maintenance page served from a Cloudflare Worker. The page is a
-toon-shaded three.js diorama of a city block on a rainy night where a
+toon-shaded three.js diorama of a business district on a rainy night where a
 40-floor office tower goes up as the maintenance window runs, framed like a
 film still: your brand, a live clock, the expected end with a countdown, and a
 strip of the services your platform runs.
@@ -26,8 +26,8 @@ strip of the services your platform runs.
 - **Built while you wait.** The tower rises floor by floor from the start of
   the window and tops out at the expected end. If the work runs over, the
   overtime finishes the block at the same pace: the cranes come down, the
-  forecourt is laid, the old houses around it become parks, and the facade
-  lights come on. As each place is finished, people come out to use it:
+  forecourt is laid, the restaurants and shops around it make way for
+  parks and a ginkgo avenue, and the lights come on across the district. As each place is finished, people come out to use it:
   office workers at the lobby, walkers on the pavements, children in the
   playground, umbrellas up in the rain and snow.
 - **Or build it yourself.** A switch at the top right lets visitors choose
@@ -107,8 +107,8 @@ To add a language, add an entry to `copy` keyed by its BCP 47 tag (`pt-BR`,
 `it`, ...). Dates use built-in formats for ja, zh, ko and en and
 `Intl.DateTimeFormat` for everything else.
 
-The notice board in the scene stays Japanese by design: the block is a Japanese
-city block, with old wooden houses and shops around the building site. Change
+The notice board in the scene stays Japanese by design: the scene is a Japanese
+business district, with restaurants and convenience stores around the building site. Change
 `notice` to write your own.
 
 The expected end can also be moved without editing the config by setting the
@@ -146,18 +146,20 @@ ago, so without `?progress` the tower is a little under a third built.
 
 | `progress` | What you see |
 |---|---|
-| `0` | The empty site: hoarding, two tower cranes, the site office, old houses and shops all around |
+| `0` | The empty site: hoarding, two tower cranes, the site office, restaurants and convenience stores all around, office towers beyond them |
 | `0.5` | 20 floors: bare frame at the top inside the safety net, the glass curtain wall and lit floors climbing behind |
 | `1` | Topped out: glass lantern crown, aviation lights, the 祝 上棟 banner and a flag on the crane |
-| `1.0` to `1.17` | People start walking the pavements; cranes, hoarding and site office go; forecourt with pools, a canopy and the name stone, office workers in and out of the lobby |
-| `1.17` to `1.83` | The old houses come down one area at a time and become parks: cherry lawn, playground, Japanese garden, ginkgo promenade, each with its own visitors |
-| `2` | Everything done, facade lighting on |
+| `1.0` to `1.17` | People start walking the pavements; cranes, hoarding and site office go; forecourt with pools, a canopy and the name stone, office workers in and out of the lobby; the station entrances open and the underground concourse lights up |
+| `1.17` to `1.83` | The restaurants and shops come down one area at a time and become parks: cherry lawn, playground, Japanese garden, ginkgo promenade, each with its own visitors. With the last one, a four-row ginkgo avenue opens in front of the tower and the street on the left becomes a pedestrian street |
+| `2` | Everything done, lighting on across the whole district |
 
 ## Project layout
 
 ```
 scene/diorama.js     entry point: works out the build progress from the window and starts the scene
 scene/tower.js       the three.js scene: the block, the tower, the overtime, the seasons
+scene/district.js    the business district around the block, and the station below it
+scene/shops.js       the restaurants and convenience stores around the site
 scene/timeline.js    the free-mode timeline
 scene/overlay.js     service strip, clock, countdown, film grain
 src/page.html        the page template
@@ -168,6 +170,20 @@ scripts/configure.mjs  config -> dist/config.json + wrangler.toml
 scripts/preview.mjs    single-file preview
 scripts/capture.mjs    README pictures (run by .github/workflows/capture.yml)
 ```
+
+## Changes in 2.3
+
+- The block now stands in a business district modelled on Marunouchi: a full
+  street grid, seven towers set back above a shared 31 m street wall, a concert
+  hall, a brick museum, and a railway station seen where the model is cut open.
+  The new tower is still the tallest. As the view turns, a neighbour that
+  would stand in front of the site drops to its base, so the work stays in view.
+- The old houses are gone: 49 restaurants, cafes and convenience stores stand
+  around the site until the parks replace them. Their signs name no real brand.
+- The overtime also opens the station entrances, a ginkgo avenue and a
+  pedestrian street, and lights the whole district. Still six steps, so the
+  timeline, its words and existing configs work as they are.
+- The scene is heavier: about 20% more draw calls and 80 to 90% more triangles.
 
 ## Changes in 2.2
 

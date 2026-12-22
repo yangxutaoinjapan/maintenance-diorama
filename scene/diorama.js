@@ -1,7 +1,7 @@
-// The maintenance page's scene: a 40-floor office tower going up on a city
-// block on a rainy night (scene/tower.js), built as the maintenance window
+// The maintenance page's scene: a 40-floor office tower going up in a business
+// district on a rainy night (scene/tower.js), built as the maintenance window
 // runs. The tower tops out at the planned end; if the work runs over, the
-// overtime finishes the block around it: forecourt, parks, facade lighting.
+// overtime finishes the block around it: forecourt, parks, lighting.
 //
 // Progress comes from the window on the page: <html data-from data-until>.
 // Without a start time it counts from when this visitor first opened the
