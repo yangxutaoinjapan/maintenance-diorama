@@ -121,6 +121,8 @@ MAINTENANCE_CONFIG=../ops/maintenance.config.json npm run on
 
 ## サービスごとに 1 棟
 
+![通りのページ：5 棟の建物、共用のトンネル、2 つの機械室と、その下の予定表](docs/street.png)
+
 設定に `works` があると、ページは通りの表示になります。サービスごとに現場があり、それぞれの工程で工事が進みます。
 模型の下の予定表には全サービスが並びます。`maintenance.street.example.json` は架空の 8 サービスを載せた設定例です。
 

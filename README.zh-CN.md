@@ -106,6 +106,8 @@ ja、zh、ko、en 使用内置格式，其他语言使用 `Intl.DateTimeFormat`�
 
 ## 每个服务一栋楼
 
+![施工街页面：五栋楼、共用的地下管廊和两间机房，下面是时间表](docs/street.png)
+
 配置里有 `works` 时，页面显示一条街：每个服务是一处单独的工地，按自己的步骤施工，模型下方的时间表列出所有服务。
 `maintenance.street.example.json` 是一份完整的例子，里面有 8 个虚构的服务：
 

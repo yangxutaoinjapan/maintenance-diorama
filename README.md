@@ -144,6 +144,8 @@ in both modes. Without WebGL the switch and timeline are not shown.
 
 ## One building for each service
 
+![The street page: five buildings, the shared tunnel and two machine halls, with the timetable below](docs/street.png)
+
 With `works` in the config the page shows a street: every service is its own
 building site with its own steps, and a timetable below the model shows all of
 them. `maintenance.street.example.json` is a complete example with eight made-up
