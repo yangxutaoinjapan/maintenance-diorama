@@ -163,12 +163,16 @@ export function buildDistrict(kit) {
 
   // front left: a low glass concert hall under a deep flat roof
   { const p = plan(-53, -39, 25, 43, 1.2, 4), warm = glow(0x8f7350); city.put(warm, walls(inset(p, 0.8), 0.4, 5.6)); ring(city, darkStone, p, 0.1, 0.4); along(inset(p, 0.3), 1.6, (x, z, nx, nz) => post(city, paleFin, x, z, nx, nz, 0.12, 0.5, 0.4, 5.8)); ring(city, stoneB, p, 5.8, 6.5, 1.2); ring(city, lawnM, inset(p, 0.6), 6.5, 6.62); const h = plan(-49.5, -42.5, 28, 37, 1, 3); city.put(louvre, walls(h, 6.5, 9)); city.put(roofM, cap(h, 9)); city.put(corniceM, walls(inset(p, -1.22), 5.95, 6.1)); for (let z = 27; z < 43; z += 3) treeF.plant("leaf", -37.4, z, 0.6); }
-  // front right: a brick museum of the Meiji kind, stone-banded, slate roof, round a small garden
-  { const brick = skin(repeatTex(canvasTex(512, 256, (g, w, h) => { g.fillStyle = "#8a4535"; g.fillRect(0, 0, w, h); const r = rnd(41); for (let i = 0; i < 2200; i++) { g.fillStyle = `rgba(${r() < 0.5 ? "40,14,8" : "200,120,90"},${r() * 0.16})`; g.fillRect(Math.floor(r() * 64) * 8, Math.floor(r() * 64) * 4, 7, 3); } g.fillStyle = "#cdbfa6"; for (const y of [0, 118, 128, 246]) g.fillRect(0, y, w, 8); for (let f = 0; f < 2; f++) for (let i = 0; i < 8; i++) { const x = i * 64 + 18, y = f * 128 + 30; g.fillStyle = "#cdbfa6"; g.fillRect(x - 5, y - 7, 38, 82); g.fillStyle = "#1e2430"; g.fillRect(x, y, 28, 70); g.fillStyle = "#cdbfa6"; g.fillRect(x + 13, y, 2, 70); } })), repeatTex(canvasTex(512, 256, (g, w, h) => { g.fillStyle = "#000"; g.fillRect(0, 0, w, h); const r = rnd(42); for (let f = 0; f < 2; f++) for (let i = 0; i < 8; i++) if (r() < 0.72) { g.fillStyle = "#c99f68"; g.fillRect(i * 64 + 18, f * 128 + 30, 28, 70); g.fillStyle = "#000"; g.fillRect(i * 64 + 31, f * 128 + 30, 2, 70); } })), 0.62), slate = toon(0x39414d);
-    const wing = (x0, x1, z0, z1) => { const p = plan(x0, x1, z0, z1); city.put(brick, walls(p, 0.4, 5.4, { uw: 12.8, vh: 5 })); ring(city, stoneB, p, 0.1, 0.42, 0.12); ring(city, stoneA, p, 5.4, 5.8, 0.25); const ax = x1 - x0 > z1 - z0, sp = ax ? z1 - z0 : x1 - x0, len = ax ? x1 - x0 : z1 - z0; const s = new THREE.Shape([[-sp / 2, 0], [sp / 2, 0], [sp / 2 - 1.1, 1.9], [-sp / 2 + 1.1, 1.9]].map(([a, b]) => new THREE.Vector2(a, b))), rg = new THREE.ExtrudeGeometry(s, { depth: len, bevelEnabled: false }); rg.translate(0, 0, -len / 2); if (ax) rg.rotateY(Math.PI / 2); rg.translate((x0 + x1) / 2, 5.8, (z0 + z1) / 2); city.put(slate, rg); const m = 2.6; for (let u = m; u < len - 1; u += 3.2) for (const s2 of [-1, 1]) { const cx = ax ? x0 + u : (x0 + x1) / 2 + s2 * (sp / 2 - 0.55), cz = ax ? (z0 + z1) / 2 + s2 * (sp / 2 - 0.55) : z0 + u; city.box(stoneA, cx - 0.45, cx + 0.45, 5.9, 7.2, cz - 0.45, cz + 0.45); } };
-    wing(32, 53, 25.5, 31); wing(32, 37.5, 31, 43); wing(47.5, 53, 31, 43);
-    city.cyl(stoneA, 34.7, 5.8, 28.2, 1.7, 1.9, 2.6, 12); city.cyl(slate, 34.7, 8.4, 28.2, 0.1, 2.1, 2.6, 12); // corner turret
-    ground.tile(lawnM, 6, 38.4, 46.6, 32, 43, 0.16, 0.24); for (const [x, z] of [[40, 34], [45, 34], [40, 41], [45, 41]]) treeF.plant("leaf", x, z, 0.75, 0.2); city.cyl(stoneB, 42.5, 0.2, 37.6, 1.5, 1.6, 0.4, 20); city.cyl(M.water, 42.5, 0.58, 37.6, 1.3, 1.3, 0.05, 20); }
+  // front right: a museum of modern art, three long stone boxes shifted over a glass ground floor
+  { const pale = toon(0xcfc9bd), rib = fine(toon(0xb7b0a2), 0.25), warm = glow(0x9a7a52), sky = glow(0xb9c6d2, { transparent: true, opacity: 0.2 }), hall = plan(36.4, 52.2, 31, 42.4);
+    const p0 = plan(33, 52.4, 26, 42.6), b1 = plan(31.4, 49.6, 25, 36.4), b2 = plan(37.2, 54, 30.6, 43.8), b3 = plan(34.8, 46.4, 27.4, 40.2);
+    ring(city, darkStone, p0, 0.1, 0.4); city.put(warm, walls(inset(p0, 0.3), 0.4, 3.1)); along(inset(p0, 0.1), 1.6, (x, z, nx, nz) => post(city, paleFin, x, z, nx, nz, 0.1, 0.3, 0.4, 3.1));
+    city.put(roofM, cap(p0, 3.1)); city.put(warm, walls(hall, 3.1, 5.9)); along(hall, 1.6, (x, z, nx, nz) => post(city, paleFin, x, z, nx, nz, 0.1, 0.3, 3.1, 5.9)); // the hall behind the glass is two storeys high
+    const mass = (pts, y0, y1) => { ring(city, pale, pts, y0, y1); B2(pts, y0, y1); }, B2 = (pts, y0, y1) => { along(pts, 0.8, (x, z, nx, nz) => post(city, rib, x, z, nx, nz, 0.08, 0.12, y0 + 0.1, y1 - 0.1, 0.05)); city.put(corniceM, walls(inset(pts, -0.03), y0 + 0.02, y0 + 0.16)); };
+    mass(b1, 3.1, 5.9); mass(b2, 5.9, 8.7); mass(b3, 8.7, 11.3);
+    for (const [x0, x1, z0, z1, y0, y1] of [[33.4, 41, 36.41, 36.47, 3.7, 5.3], [44, 52.6, 43.81, 43.87, 6.5, 8.1], [37.13, 37.19, 38, 43, 6.5, 8.1], [36.2, 45, 40.21, 40.27, 9.3, 10.7], [31.33, 31.39, 26.6, 34.6, 3.7, 5.3]]) city.box(warm, x0, x1, y0, y1, z0, z1); // one long window in each
+    ring(city, lawnM, inset(b1, 0.7), 5.9, 5.98); ring(city, lawnM, inset(b2, 0.7), 8.7, 8.78); for (let k = 0; k < 5; k++) city.box(sky, 36.4 + k * 1.9, 37.5 + k * 1.9, 11.3, 11.62, 29, 38.6); // rooflights
+    for (const [x, z] of [[31.2, 40.6], [31.2, 37.4], [28.9, 39], [28.9, 42.2]]) treeF.plant("leaf", x, z, 0.75, 0.16); city.cyl(stoneB, 36, 0.16, 44.6, 0.7, 0.8, 0.3, 14); { const g = new THREE.TorusGeometry(0.75, 0.16, 8, 20); g.rotateY(0.6); g.translate(36, 1.35, 44.6); city.put(trim, g); } }
 
   // ---------- pavement trees and lamps ----------
   function lamp(x, z, h = 4) { city.cyl(M.pole, x, 0.16, z, 0.07, 0.1, h, 6); city.box(M.lampHead, x - 0.2, x + 0.2, h + 0.1, h + 0.26, z - 0.2, z + 0.2); lampPts.push([x, h, z]); }
@@ -182,10 +186,9 @@ export function buildDistrict(kit) {
   // ---------- what changes after topping out ----------
   const paleM = toon(0xffffff, { map: repeatTex(canvasTex(256, 256, (g, w) => { const r = rnd(61); g.fillStyle = "#a79f90"; g.fillRect(0, 0, w, w); for (let y = 0; y < 4; y++) for (let x = 0; x < 4; x++) { const v = 196 + r() * 20; g.fillStyle = `rgb(${v + 6},${v},${v - 14})`; g.fillRect(x * 64 + 1, y * 64 + 1, 62, 62); } })) }), bandM = toon(0x6a6660);
   const phase = (name) => { const g = new THREE.Group(); g.name = name; root.add(g); return g; };
-  // before: the lot in front is a bus and taxi yard, the left street an ordinary back street
-  const yard = phase("yard"), backStreet = phase("backstreet"), avenue = phase("avenue"), mall = phase("mall"), passage = phase("passage"), station = phase("station");
+  // before: the left street is an ordinary back street (the lot in front is part of the site: scene/works.js)
+  const backStreet = phase("backstreet"), avenue = phase("avenue"), mall = phase("mall"), passage = phase("passage"), station = phase("station");
   const van = (B, x, z, len, h, col, axis = "x") => { const w = 1.05, a = len / 2, f = (m, u0, u1, y0, y1, v0, v1) => (axis === "x" ? B.box(m, x + u0, x + u1, y0, y1, z + v0, z + v1) : B.box(m, x + v0, x + v1, y0, y1, z + u0, z + u1)); f(col, -a, a, 0.3, h, -w / 2, w / 2); f(M.dark, -a + 0.15, a - 0.15, h * 0.55, h * 0.82, -w / 2 - 0.02, w / 2 + 0.02); f(M.dark, -a + 0.4, a - 0.4, 0.05, 0.4, -w / 2 + 0.05, w / 2 - 0.05); f(M.lampHead, a - 0.02, a + 0.03, 0.5, 0.68, -w / 2 + 0.1, w / 2 - 0.1); };
-  { const B = bag(), bus = toon(0xd8dbe0), taxi = toon(0x25304a); B.tile(asphM, 10, -28, 14, 28, Z1, -0.05, 0.05); for (let i = 0; i < 7; i++) for (const z of [30.2, 39.8]) B.box(paintM, -24 + i * 5.4, -23.85 + i * 5.4, 0.05, 0.065, z, z + 4); van(B, -20, 33.5, 5.4, 1.6, bus); van(B, -9.5, 42, 5.4, 1.6, bus); van(B, 0.6, 33.5, 5.4, 1.6, bus); for (const [x, z] of [[-1, 42], [3.6, 42], [8, 42], [8, 33.5]]) van(B, x, z, 2.2, 0.95, taxi); B.box(conc, -26, 12, 0.05, 0.25, 36.2, 37.6); for (let x = -24; x < 12; x += 5) B.cyl(M.pole, x, 0.2, 36.9, 0.05, 0.05, 2, 6); B.box(louvre, -25, 11, 2.2, 2.32, 36.1, 37.7); B.build(yard); }
   { const B = bag(); for (const [a, b] of [[Z0, -36], [-28, 14], [22, Z1]]) { B.tile(asphM, 10, -36, -28, a, b, -0.05, 0.02); B.box(paintM, -32.06, -31.94, 0.02, 0.03, a + 0.6, b - 0.6); } van(B, -34.8, -20, 3, 1.5, toon(0xb8bcc2), "z"); van(B, -29.2, 2, 3, 1.5, toon(0x46566a), "z"); B.build(backStreet); }
   // slot 5: a ginkgo avenue on the tower's axis, four rows deep, from the station front to the lobby
   { const B = bag(), F = forest(); B.tile(plazaM, 6, -28, 14, 28, Z1, -0.05, 0.16); B.tile(paleM, 3, -8, 4, 28, Z1, 0.1, 0.2); for (const x of [-7.6, 3.4]) B.box(bandM, x, x + 0.2, 0.19, 0.206, 28, Z1); for (const x of [-8.15, 4.15]) B.box(trim, x - 0.1, x + 0.1, 0.16, 0.24, 28, Z1);
@@ -203,7 +206,7 @@ export function buildDistrict(kit) {
     B.build(mall); F.grow(mall); }
   // slot 2: the gap between the two back buildings opens as a through-block walk
   { const B = bag(), F = forest(); B.tile(paleM, 4, -7.6, -5.0, Z0, -36, 0.1, 0.18); for (const z of [-50, -46.5, -43, -39.5]) { B.box(darkStone, -6.6, -6.0, 0.16, 0.5, z - 0.6, z + 0.6); F.plant("red", -6.3, z, 0.45, 0.4); } B.build(passage); F.grow(passage); }
-  // slot 1: two glass station entrances reach the concourse below
+  // slot 5: with the avenue, two glass station entrances reach the concourse below
   { const B = bag(), gl = toon(0x9fc0d8, { transparent: true, opacity: 0.32 }), lit = glow(0xffe2b4);
     for (const x of [-21, 11.9]) { const w = x < 0 ? 2.4 : 1.7, z0 = 36.2, z1 = 39.4; noOutline(gl); B.box(gl, x - w, x + w, 0.2, 2.5, z0, z1); B.box(M.champ, x - w - 0.35, x + w + 0.35, 2.5, 2.7, z0 - 0.35, z1 + 0.35); B.box(lit, x - w + 0.2, x + w - 0.2, 2.42, 2.48, z0 + 0.2, z1 - 0.2); B.box(darkStone, x - w + 0.3, x + w - 0.3, 0.18, 0.22, z0 + 0.3, z1 - 0.3); for (const dx of [-w, w]) for (const z of [z0, z1]) B.box(M.champ, x + dx - 0.07, x + dx + 0.07, 0.16, 2.5, z - 0.07, z + 0.07); }
     B.build(station); glows(station, [[-21, 1.6, 37.8], [11.9, 1.6, 37.8]], 6, 0xffe0b0, 0.5); }
@@ -217,17 +220,17 @@ export function buildDistrict(kit) {
   const washG = glows(root, washPts, 5.5, 0xffc98a, 0);
   let clock = 0; // the train's own time
   return {
-    // for scene/shops.js: the same merging, glows and paving
+    // for scene/works.js and scene/dining.js: the same merging, glows and paving
     tools: { bag, glows, paving: plazaM, paleStone: paleM },
     setFov(fov) { const k = 1 / Math.tan((fov * Math.PI) / 360); for (const [m, size] of glowMs) m.size = size * k; },
     // slot(k): 0..1 through overtime stage k
     // returns how far each new place is open, for the people in it
     apply(slot) {
       const s0 = ease(clamp01((slot(0) - 0.35) / 0.5)), s1 = ease(clamp01((slot(1) - 0.45) / 0.5)), s4 = slot(4), out = clamp01(s4 / 0.35), s4e = ease(clamp01((s4 - 0.35) / 0.6)), s5 = ease(clamp01(slot(5) / 0.7));
-      station.visible = s0 > 0.001; station.scale.y = Math.max(0.001, s0);
+      station.visible = s4e > 0.001; station.scale.y = Math.max(0.001, s4e); // the concourse itself opens with the forecourt
       shopWall.color.setHex(0xffffff).multiplyScalar(0.1 + 0.62 * s0); floorB1.color.setHex(0xb39a74).multiplyScalar(0.12 + 0.5 * s0); ceilL.color.setHex(0xfff0d8).multiplyScalar(0.35 + 0.5 * s0);
       passage.visible = s1 > 0.001; passage.scale.y = Math.max(0.001, s1);
-      yard.visible = backStreet.visible = out < 1; yard.scale.y = backStreet.scale.y = Math.max(0.05, 1 - ease(out));
+      backStreet.visible = out < 1; backStreet.scale.y = Math.max(0.05, 1 - ease(out));
       avenue.visible = mall.visible = s4e > 0.001; avenue.scale.y = mall.scale.y = Math.max(0.001, s4e); mallG.opacity = 0.5 * s4e; avG.opacity = 0.7 * s4e;
       corniceM.opacity = 0.12 + 0.68 * s5; crownM.opacity = 0.1 + 0.75 * s5; washG.opacity = 0.42 * s5;
       return { under: s0, avenue: s4e, mall: s4e, passage: s1 };

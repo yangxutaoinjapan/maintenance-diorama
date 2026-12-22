@@ -26,8 +26,9 @@ strip of the services your platform runs.
 - **Built while you wait.** The tower rises floor by floor from the start of
   the window and tops out at the expected end. If the work runs over, the
   overtime finishes the block at the same pace: the cranes come down, the
-  forecourt is laid, the restaurants and shops around it make way for
-  parks and a ginkgo avenue, and the lights come on across the district. As each place is finished, people come out to use it:
+  forecourt is laid, the rest of the site is handed over area by area as
+  parks and a ginkgo avenue, restaurants open on the ground floors, and the
+  lights come on across the district. As each place is finished, people come out to use it:
   office workers at the lobby, walkers on the pavements, children in the
   playground, umbrellas up in the rain and snow.
 - **Or build it yourself.** A switch at the top right lets visitors choose
@@ -108,7 +109,7 @@ To add a language, add an entry to `copy` keyed by its BCP 47 tag (`pt-BR`,
 `Intl.DateTimeFormat` for everything else.
 
 The notice board in the scene stays Japanese by design: the scene is a Japanese
-business district, with restaurants and convenience stores around the building site. Change
+business district with a building site in the middle of it. Change
 `notice` to write your own.
 
 The expected end can also be moved without editing the config by setting the
@@ -146,11 +147,11 @@ ago, so without `?progress` the tower is a little under a third built.
 
 | `progress` | What you see |
 |---|---|
-| `0` | The empty site: hoarding, two tower cranes, the site office, restaurants and convenience stores all around, office towers beyond them |
-| `0.5` | 20 floors: bare frame at the top inside the safety net, the glass curtain wall and lit floors climbing behind |
+| `0` | Groundbreaking: the whole block and the lot in front of it are one building site behind hoarding, with diggers, piling rigs, two tower cranes and the site office; office towers stand across the roads |
+| `0.5` | 20 floors: bare frame at the top inside the safety net, the glass curtain wall and lit floors climbing behind; steel, rebar and curtain-wall units fill the yards |
 | `1` | Topped out: glass lantern crown, aviation lights, the 祝 上棟 banner and a flag on the crane |
-| `1.0` to `1.17` | People start walking the pavements; cranes, hoarding and site office go; forecourt with pools, a canopy and the name stone, office workers in and out of the lobby; the station entrances open and the underground concourse lights up |
-| `1.17` to `1.83` | The restaurants and shops come down one area at a time and become parks: cherry lawn, playground, Japanese garden, ginkgo promenade, each with its own visitors. With the last one, a four-row ginkgo avenue opens in front of the tower and the street on the left becomes a pedestrian street |
+| `1.0` to `1.17` | People start walking the pavements; cranes, front hoarding and site office go; forecourt with pools, a canopy and the name stone, office workers in and out of the lobby, restaurants on the other sides of the tower's ground floor; the underground concourse lights up |
+| `1.17` to `1.83` | The rest of the site is handed over one area at a time: cherry lawn, playground, Japanese garden, ginkgo promenade, each with its own visitors. With the last one, the lot in front becomes a four-row ginkgo avenue with the station entrances, the street on the left becomes a pedestrian street, and restaurants open along both sides |
 | `2` | Everything done, lighting on across the whole district |
 
 ## Project layout
@@ -159,7 +160,8 @@ ago, so without `?progress` the tower is a little under a third built.
 scene/diorama.js     entry point: works out the build progress from the window and starts the scene
 scene/tower.js       the three.js scene: the block, the tower, the overtime, the seasons
 scene/district.js    the business district around the block, and the station below it
-scene/shops.js       the restaurants and convenience stores around the site
+scene/works.js       the building site: yards, machines, hoarding, street works
+scene/dining.js      the restaurants and convenience stores on the ground floors
 scene/timeline.js    the free-mode timeline
 scene/overlay.js     service strip, clock, countdown, film grain
 src/page.html        the page template
@@ -170,6 +172,20 @@ scripts/configure.mjs  config -> dist/config.json + wrangler.toml
 scripts/preview.mjs    single-file preview
 scripts/capture.mjs    README pictures (run by .github/workflows/capture.yml)
 ```
+
+## Changes in 2.4
+
+- While the tower goes up, the whole block between the four roads and the lot
+  in front of it are a building site: excavation and piling first, then steel,
+  rebar and curtain-wall units, then stone and young trees. Nothing low stands
+  around it any more. The surroundings change only after topping out, one area
+  at a time, and what is left of the site stays behind its own hoarding.
+- The 49 low shops are gone. 35 restaurants and cafes and 4 convenience stores
+  open on the ground floors of the tower and the office buildings instead.
+- The brick museum is now a modern one, and the site office looks like one.
+- Still six overtime steps: the timeline, its words and existing configs work
+  as they are. The cost is close to 2.3: 2 to 4% more draw calls, and up to 8%
+  more triangles.
 
 ## Changes in 2.3
 
