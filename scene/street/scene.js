@@ -1281,7 +1281,8 @@ export function startStreet({
       lines = [""];
     if (fits(all)) return [all];
     for (const w of words ? all.match(/\S+\s*/g) : [...all]) {
-      if (!fits((lines[lines.length - 1] + w).trimEnd()) && lines[lines.length - 1]) lines.push("");
+      const stays = !words && /[、。，．！？）」』·・ー]/.test(w); // never the first of a line
+      if (!stays && !fits((lines[lines.length - 1] + w).trimEnd()) && lines[lines.length - 1]) lines.push("");
       lines[lines.length - 1] += w;
     }
     if (!words && lines.length === 2) {
@@ -1325,7 +1326,8 @@ export function startStreet({
       size -= 6;
       font(400, size);
       lines = wrap(g, all, room, latin || /[\uac00-\ud7af]/.test(all));
-    } while (lines.length > (size < 64 ? 3 : 2) && size > 46);
+      // smaller while there are too many lines, or while only a character or two is left for the last one
+    } while ((lines.length > (size < 64 ? 3 : 2) && size > 46) || (lines.length > 1 && !latin && lines[lines.length - 1].trim().length < 3 && size > 66));
     g.fillStyle = "#3b4150";
     lines.slice(0, 3).forEach((l, i) => g.fillText(l, m, 552 + i * size * 1.4, room));
   }
