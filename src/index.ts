@@ -14,11 +14,13 @@ import CONFIG from "../dist/config.json";
 import SCENE from "../dist/scene.bundle.txt";
 import type { Config } from "./config";
 import { renderPage } from "./render";
+import { resolveWorks } from "./schedule.ts";
 
 export interface Env {
   MAINTENANCE?: string; // "on" serves the maintenance page; anything else passes through
   MAINTENANCE_FROM?: string; // ISO time the window started (drives how far the tower is built)
   MAINTENANCE_UNTIL?: string; // ISO time the window is expected to end
+  MAINTENANCE_WORKS?: string; // changes to single services on the day, e.g. "login=done, cpu=4, db+30m"
 }
 
 const config = CONFIG as Config;
@@ -36,7 +38,15 @@ export default {
       });
     }
 
-    const until = env.MAINTENANCE_UNTIL || config.until;
+    let until = env.MAINTENANCE_UNTIL || config.until;
+    const from = env.MAINTENANCE_FROM || config.from;
+    if (config.works?.length) { // each service has its own end: the page as a whole is over with the last of them
+      const ends = resolveWorks({ works: config.works, lang: "", defaultLanguage: "", from, until, overrides: env.MAINTENANCE_WORKS, stepNames: () => [""] })
+        .filter((w) => !w.done && w.until !== null).map((w) => w.until!);
+      if (ends.length) until = new Date(Math.max(...ends)).toISOString();
+    }
+    // nothing is down while every service is still being built: the page is then an ordinary page
+    const building = !!config.works?.length && config.works.every((w) => w.state === "building");
     const retry = until ? Math.max(60, Math.min(3600, Math.round((new Date(until).getTime() - Date.now()) / 1000))) : 600;
     const headers = {
       "retry-after": String(isNaN(retry) ? 600 : retry),
@@ -56,10 +66,16 @@ export default {
       host,
       acceptLanguage: req.headers.get("accept-language") || "",
       lang: url.searchParams.get("lang"),
-      until,
-      from: env.MAINTENANCE_FROM || config.from,
+      until: env.MAINTENANCE_UNTIL || config.until,
+      from,
+      works: env.MAINTENANCE_WORKS,
       sceneSrc: `${SCENE_PATH}?v=${(SCENE as string).length}`,
     });
-    return new Response(html, { status: 503, headers: { ...headers, "content-type": "text/html; charset=utf-8" } });
+    const type = { "content-type": "text/html; charset=utf-8" };
+    if (building) {
+      const { "retry-after": _, ...rest } = headers;
+      return new Response(html, { headers: { ...rest, ...type } });
+    }
+    return new Response(html, { status: 503, headers: { ...headers, ...type } });
   },
 };

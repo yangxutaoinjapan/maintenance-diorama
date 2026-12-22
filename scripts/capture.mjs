@@ -2,6 +2,8 @@
 //   frames/NN-<progress>-<season>.png   the build from an empty site to the finished block,
 //                                       one season per quarter (spring, summer, autumn, winter)
 //   frames/screenshot.png               the full page, part-way through the build
+// or, with CAPTURE_PAGE=street and a preview built from a config with works:
+//   frames/street-<name>.png            the whole street, a notice board up close, a phone
 // Run after `npm run build && npm run preview`. Needs Playwright and an installed
 // Chrome (the GitHub runner has one); .github/workflows/capture.yml runs it.
 // The GIF is put together from the frames afterwards (see the workflow).
@@ -42,6 +44,20 @@ async function shot(query, file) {
   await settle(55, 5000);
   await page.screenshot({ path: file });
   console.log(`${file}  ?${query}  ${((Date.now() - t0) / 1000).toFixed(1)}s`);
+}
+
+if (process.env.CAPTURE_PAGE === "street") { // the street page (one building for each service)
+  const tag = process.env.CAPTURE_TAG ? `-${process.env.CAPTURE_TAG}` : "";
+  const look = async (name) => { await settle(40, 4000); await page.screenshot({ path: `frames/street${tag}-${name}.png` }); };
+  const open = async (query) => { await page.evaluate(() => sessionStorage.clear()).catch(() => {}); await page.goto(`${base}?${query}`, { waitUntil: "load" }); await settle(55, 5000); };
+  await open("season=spring&still=1"); await look("whole");
+  await page.click(".row.run .who >> nth=0"); await look("focus");
+  await page.click("#read"); await look("board");
+  await open("season=winter&still=1&progress=0.8"); await look("late");
+  await page.setViewportSize({ width: 390, height: 844 });
+  await open("season=autumn&still=1"); await look("phone");
+  if (await page.evaluate(() => document.documentElement.classList.contains("off"))) throw new Error("the scene did not start");
+  await browser.close(); server.close(); process.exit(0);
 }
 
 if (SHARD === 0) await shot("progress=0.6&season=spring&still=1", "frames/screenshot.png");

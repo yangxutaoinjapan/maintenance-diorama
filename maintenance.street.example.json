@@ -1,0 +1,101 @@
+{
+  "worker": { "name": "maintenance-gate", "compatibilityDate": "2026-09-01" },
+  "routes": [
+    { "pattern": "example.com/*", "zone": "example.com" },
+    { "pattern": "*.example.com/*", "zone": "example.com" }
+  ],
+  "passHosts": ["admin.example.com"],
+  "from": "2026-10-01T00:00:00+09:00",
+  "until": "2026-10-01T05:20:00+09:00",
+  "timeZone": { "id": "Asia/Tokyo", "label": "JST" },
+  "defaultLanguage": "en",
+  "sites": [{ "hosts": ["example.com", "*.example.com"], "brand": "Example Cloud" }],
+  "works": [
+    {
+      "id": "network", "model": "network",
+      "name": { "en": "Network", "ja": "ネットワーク", "zh": "网络" },
+      "content": { "en": "Replacing the trunk cables", "ja": "幹線ケーブルを交換しています", "zh": "更换主干线缆" },
+      "from": "2026-10-01T00:45:00+09:00", "until": "2026-10-01T03:00:00+09:00"
+    },
+    {
+      "id": "db", "model": "room",
+      "name": { "en": "Database", "ja": "データベース", "zh": "数据库" },
+      "content": { "en": "New storage engine, twice the space", "ja": "ストレージを更新し、容量を 2 倍にします", "zh": "升级存储版本，容量扩到两倍" },
+      "from": "2026-10-01T00:50:00+09:00", "until": "2026-10-01T03:10:00+09:00"
+    },
+    {
+      "id": "compute", "model": "room",
+      "name": { "en": "Compute", "ja": "計算基盤", "zh": "计算集群" },
+      "content": { "en": "Replacing 12 old nodes", "ja": "古いノード 12 台を交換しています", "zh": "更换 12 台老旧节点" },
+      "from": "2026-10-01T00:00:00+09:00", "until": "2026-10-01T01:30:00+09:00"
+    },
+    {
+      "id": "app",
+      "name": { "en": "App", "ja": "アプリ", "zh": "用户应用" },
+      "content": { "en": "Releasing the new interface", "ja": "新しい画面を公開します", "zh": "上线新版界面" },
+      "from": "2026-10-01T01:30:00+09:00", "until": "2026-10-01T04:40:00+09:00"
+    },
+    {
+      "id": "login", "uses": ["db"],
+      "name": { "en": "Sign-in", "ja": "ログイン", "zh": "登录" },
+      "content": { "en": "New certificates and risk rules", "ja": "証明書と不正検知ルールを更新します", "zh": "更新证书和风控规则" },
+      "from": "2026-10-01T00:15:00+09:00", "until": "2026-10-01T02:10:00+09:00",
+      "done": "2026-10-01T01:40:00+09:00"
+    },
+    {
+      "id": "orders", "uses": ["db"],
+      "name": { "en": "Orders", "ja": "注文と決済", "zh": "订单支付" },
+      "content": { "en": "Moving to a new payment channel", "ja": "新しい決済経路に切り替えます", "zh": "切换到新的支付通道" },
+      "from": "2026-10-01T00:40:00+09:00", "until": "2026-10-01T03:40:00+09:00",
+      "steps": [
+        { "name": { "en": "Pausing orders", "ja": "注文を停止", "zh": "暂停下单" }, "minutes": 15 },
+        { "name": { "en": "New channel up", "ja": "新経路を準備", "zh": "搭好新通道" }, "minutes": 35 },
+        { "name": { "en": "Old channel off", "ja": "旧経路を停止", "zh": "停用旧通道" }, "minutes": 40 },
+        { "name": { "en": "New channel on", "ja": "新経路を有効化", "zh": "启用新通道" }, "minutes": 45 },
+        { "name": { "en": "Trial payments", "ja": "少額でテスト", "zh": "小额试付" }, "minutes": 30 },
+        { "name": { "en": "Orders back on", "ja": "注文を再開", "zh": "恢复下单" }, "minutes": 15 }
+      ]
+    },
+    {
+      "id": "search", "uses": ["compute"],
+      "name": { "en": "Search", "ja": "検索", "zh": "搜索推荐" },
+      "content": { "en": "Rebuilding the index", "ja": "索引を作り直しています", "zh": "重建索引，更换排序模型" },
+      "from": "2026-10-01T00:10:00+09:00", "until": "2026-10-01T02:50:00+09:00"
+    },
+    {
+      "id": "support",
+      "name": { "en": "Support", "ja": "サポート", "zh": "后台客服" },
+      "content": { "en": "Upgrading the ticket system", "ja": "問い合わせ管理を更新します", "zh": "升级工单系统" },
+      "from": "2026-10-01T03:30:00+09:00", "until": "2026-10-01T05:20:00+09:00"
+    }
+  ],
+  "copy": {
+    "en": {
+      "label": "English", "title": "Under maintenance", "status": "Maintenance", "eyebrow": "Scheduled maintenance",
+      "headline": "We are under\nmaintenance",
+      "body": "Your data is safe. This page refreshes by itself.",
+      "etaLabel": "Expected back ({tz})", "soon": "Shortly", "left": "Time remaining", "services": "Services running this platform", "hint": "Drag to orbit"
+    },
+    "ja": {
+      "label": "日本語", "title": "メンテナンス中", "status": "メンテナンス中", "eyebrow": "計画メンテナンス",
+      "headline": "ただいま\nメンテナンス中です",
+      "body": "データは安全に保たれています。このページは自動で更新されます。",
+      "etaLabel": "終了予定（{tz}）", "soon": "まもなく", "left": "残り時間", "services": "この基盤を支えるサービス", "hint": "ドラッグで回転"
+    },
+    "zh": {
+      "label": "简体中文", "title": "维护中", "status": "维护中", "eyebrow": "计划维护",
+      "headline": "系统维护中",
+      "body": "您的数据是安全的。本页面会自动刷新。",
+      "etaLabel": "预计恢复（{tz}）", "soon": "稍后", "left": "剩余时间", "services": "支撑本平台的服务", "hint": "拖动旋转"
+    }
+  },
+  "notice": {
+    "title": "工事のお知らせ", "subject": "{brand} 基盤更新工事", "lines": [], "eta": "作業終了予定　{end}", "etaUnknown": "作業終了予定　まもなく", "owner": "発注者　{brand}", "site": "{brand} 作業所"
+  },
+  "services": [
+    { "icon": "cloudflare", "name": "Cloudflare" },
+    { "icon": "kubernetes", "name": "Kubernetes" },
+    { "icon": "postgresql", "name": "PostgreSQL" },
+    { "icon": "redis", "name": "Redis" }
+  ]
+}

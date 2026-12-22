@@ -1,0 +1,93 @@
+<!doctype html>
+<html lang="{{LANG}}" data-until="{{UNTIL_ISO}}">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="robots" content="noindex,nofollow">
+<meta name="theme-color" content="#0a0f1e">
+<meta http-equiv="refresh" content="300">
+<title>{{TITLE}}</title>
+<style>
+:root{color-scheme:dark;--bg:#0a0f1e;--ink:#eef2f8;--dim:#a9b4cd;--line:rgba(214,222,238,.14);--warm:#ffd9a0;--red:#ff7a66;
+  --sans:"Inter","Helvetica Neue",system-ui,-apple-system,"Hiragino Sans","Noto Sans JP","PingFang SC","Microsoft YaHei",sans-serif;
+  --g:max(20px,calc(50vw - 620px));--l:112px;--r:236px;--c:20px}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;min-height:100vh;min-height:100dvh;display:grid;grid-template-rows:minmax(440px,1fr) auto;background:var(--bg);color:var(--ink);font:16px/1.6 var(--sans);-webkit-font-smoothing:antialiased;overflow-x:clip}
+button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:pointer}
+:focus-visible{outline:2px solid var(--warm);outline-offset:4px;border-radius:3px}
+[hidden]{display:none!important}
+.stage{position:relative;overflow:hidden;background:linear-gradient(#0a0f1e,#17203a 55%,#2d2e5a)}
+canvas{position:absolute;inset:0;width:100%;height:100%;display:block;touch-action:pan-y;cursor:grab;opacity:0;transition:opacity 1.6s ease}
+.live canvas{opacity:1}canvas.hit{cursor:pointer}canvas:active{cursor:grabbing}
+/* the words at the top stay readable over a lit building, and the picture runs into the timetable */
+.stage::before,.stage::after{content:"";position:absolute;inset:auto 0 0;height:60px;background:linear-gradient(transparent,#2d2e5a);z-index:1;pointer-events:none}
+.stage::after{inset:0 0 auto;height:120px;background:linear-gradient(rgba(6,10,22,.8),rgba(6,10,22,.4) 60%,transparent)}
+header{position:absolute;z-index:3;left:var(--g);right:var(--g);top:max(18px,env(safe-area-inset-top));display:flex;align-items:center;justify-content:space-between;gap:16px;font-size:13px;color:#d5dcec;font-variant-numeric:tabular-nums}
+header b{color:var(--ink);font-weight:600;letter-spacing:.06em}
+.right{display:flex;align-items:center;gap:20px}
+.langs{position:relative}.langs summary{list-style:none;cursor:pointer;padding:8px 0}.langs summary::-webkit-details-marker{display:none}.langs summary::after{content:" ▾";opacity:.7}
+.langs ul{position:absolute;right:0;top:100%;margin:0;padding:6px;list-style:none;min-width:150px;background:rgba(10,15,30,.94);border:1px solid var(--line);border-radius:8px}
+.langs a{display:block;padding:7px 10px;border-radius:5px;color:var(--dim);text-decoration:none}.langs a:hover,.langs a:focus-visible{color:var(--ink);background:rgba(255,255,255,.06)}.langs a[aria-current]{color:var(--warm)}
+main{position:absolute;z-index:2;left:var(--g);top:25%;width:min(27%,380px);pointer-events:none}
+main>*{pointer-events:auto}
+h1{font-weight:300;font-size:clamp(28px,3.4vw,50px);line-height:1.15;margin:0 0 14px;white-space:pre-line;text-wrap:balance}
+main p{margin:0;font-size:15px}.body{margin-top:10px;color:var(--dim);font-size:14px}
+.near main{top:58px;width:auto}.near h1,.near main p{display:none}
+.links{display:flex;gap:0 24px}.links button{min-height:44px;font-size:15px;text-decoration:underline;text-underline-offset:5px;text-decoration-color:rgba(214,222,238,.4)}.links button:hover{color:var(--warm)}
+.zoom{position:absolute;right:var(--g);bottom:26px;z-index:2;display:none;align-items:center;gap:6px;font-size:13px;color:#d5dcec}.live .zoom{display:flex}.zoom span{margin-right:10px}
+.zoom button{width:44px;height:44px;border-radius:50%;background:rgba(10,15,30,.62);display:grid;place-items:center}.zoom button:hover{background:rgba(10,15,30,.9)}.zoom svg{width:16px;height:16px;stroke:#fff;stroke-width:1.6;fill:none;stroke-linecap:round}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap;margin:0}
+/* the timetable: read only, a short bar for each step */
+.plan{padding:0 var(--g) max(28px,env(safe-area-inset-bottom));background:linear-gradient(#2d2e5a,#1a2040 38%,var(--bg));font-size:14px;font-variant-numeric:tabular-nums}
+.ruler{height:52px;padding:0 calc(var(--r) + var(--c)) 0 calc(var(--l) + var(--c))}.ruler[hidden]+.rows{padding-top:20px}
+.axis{position:relative;height:44px}.axis span{position:absolute;top:12px;font-size:12px;color:var(--dim);transform:translateX(-50%);white-space:nowrap;transition:opacity .2s}.axis .by{opacity:0}
+.rows{position:relative}ol{list-style:none;margin:0;padding:0}
+.row{display:grid;grid-template-columns:var(--l) 1fr var(--r);column-gap:var(--c);align-items:center;height:32px}.row.gap{margin-top:12px}
+.who{text-align:left;height:32px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:#d5dcec}.who:hover,.hot .who,.sel .who{color:#fff}.sel .who{text-decoration:underline;text-decoration-color:var(--a);text-underline-offset:6px}
+.track{position:relative;height:32px}.track::before{content:"";position:absolute;inset:50% 0 auto;height:1px;background:rgba(214,222,238,.09)}
+.track i{position:absolute;top:50%;height:4px;margin-top:-1.5px;border-radius:2px;background:linear-gradient(var(--a),var(--a)) 0 0/var(--f,0%) 100% no-repeat rgba(214,222,238,.2)}.track i.over{background:var(--red)}
+.track s{position:absolute;top:50%;width:8px;height:8px;margin:-3.5px 0 0 -4px;border-radius:50%;background:#fff}
+.st{display:flex;justify-content:space-between;gap:12px;color:var(--dim);white-space:nowrap;font-size:13px}.st b{font-weight:400;overflow:hidden;text-overflow:ellipsis}.st em{font-style:normal;color:#d5dcec;margin-left:auto}.late .st em{color:var(--red)}.wait .st em,.done .st em{color:var(--dim)}
+.cur{position:absolute;left:calc(var(--l) + var(--c));right:calc(var(--r) + var(--c));top:-14px;bottom:0;pointer-events:none}
+.now{position:absolute;top:0;bottom:0;width:1px;background:linear-gradient(rgba(255,255,255,.75),rgba(255,255,255,.12))}.now span{position:absolute;bottom:100%;left:0;transform:translateX(-50%);padding-bottom:3px;font-weight:500;color:#fff;white-space:nowrap}
+footer{display:flex;flex-wrap:wrap;align-items:center;gap:6px 14px;margin-top:22px;font-size:12px;color:var(--dim)}footer p{margin:0}footer:not(:has(li)){display:none}
+#svc{list-style:none;margin:0;padding:0;display:flex;flex-wrap:wrap;gap:6px 14px}#svc li{display:flex}#svc svg{width:17px;height:17px;fill:rgba(226,232,244,.55)}
+.no-webgl body,.off body{grid-template-rows:auto auto}.no-webgl .stage,.off .stage{min-height:300px}.no-webgl main,.off main{position:relative;top:0;width:auto;max-width:44em;padding:110px 0 40px;margin-left:var(--g);left:0}.no-webgl canvas,.off canvas{display:none}
+@media (max-width:760px){
+  :root{--l:84px;--r:118px;--c:10px}
+  body{grid-template-rows:minmax(min(590px,72vh),1fr) auto}
+  main,.near main{top:58px;right:var(--g);width:auto}h1{font-size:26px;margin-bottom:4px}main p{font-size:14px}.body{display:none}
+  .zoom span{display:none}.zoom{bottom:16px}.plan{font-size:13px}.st b{display:none}.axis span:nth-child(even){display:none}
+  .no-webgl .body,.off .body{display:block}
+}
+@media (prefers-reduced-motion:reduce){canvas,.axis span{transition:none}}
+</style>
+<script>window.MAINTENANCE={{DATA_JSON}};</script>
+</head>
+<body>
+<div class="stage" id="stage">
+  <canvas id="c" aria-hidden="true"></canvas>
+  <header>
+    <b>{{WORDMARK}}</b>
+    <div class="right">
+      <details class="langs"><summary>{{LANG_LABEL}}</summary><ul>{{LANG_LINKS}}</ul></details>
+      <div>{{TZ_LABEL}} <span id="clock">--:--:--</span></div>
+    </div>
+  </header>
+  <main>
+    <h1>{{HEADLINE}}</h1>
+    <p id="sum">{{SUMMARY}}</p>
+    <p class="body">{{BODY}}</p>
+    <div class="links"><button id="all" type="button" hidden>{{ALL}}</button><button id="read" type="button" hidden>{{READ}}</button></div>
+  </main>
+  <div class="zoom"><span>{{HINT}}</span><button id="out" type="button" aria-label="{{ZOOM_OUT}}"><svg viewBox="0 0 16 16"><path d="M2 8h12"/></svg></button><button id="in" type="button" aria-label="{{ZOOM_IN}}"><svg viewBox="0 0 16 16"><path d="M2 8h12M8 2v12"/></svg></button></div>
+  <p class="sr" id="say" aria-live="polite"></p>
+</div>
+<div class="plan">
+  <div id="plan">{{TIMETABLE}}</div>
+  <footer><p>{{SERVICES}}</p><ul id="svc" aria-label="{{SERVICES}}"></ul></footer>
+</div>
+<noscript><style>canvas{display:none}</style></noscript>
+<script type="module" src="{{SCENE_SRC}}"></script>
+</body>
+</html>
