@@ -1376,7 +1376,7 @@ export function startStreet({
       tex,
       x: at[0],
       lamp: g.userData.own,
-      glow: halo(0, y1 + 0.02, 0.2, 0xffdca0, 1.5, g, 0),
+      glow: halo(0, y1 + 0.02, -0.2, 0xffdca0, 1.5, g, 0), // behind the board, so that it never washes out the words
       dirty: true,
       box: [at[0] - a, at[0] + a, at[1] + y0, at[1] + y1, at[2], at[2]],
       s: 1,
