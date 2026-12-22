@@ -2,11 +2,11 @@
 // business district. Scale: 1 unit is about 2 m (street lamp 10 m, car 4.4 m, one floor 3.4 m).
 // The tower grows with progress p in [0,1] over the planned window. Past 1 the
 // overtime finishes the block: the cranes and hoarding go, the forecourt is
-// laid, then the restaurants and shops around the site come down one area at a
-// time and become parks, and last the lighting comes on across the district. As
-// each place is finished, people come out to use it. Four seasons cycle over the
-// whole scene. This file holds the block, the tower, the parks and the people;
-// scene/district.js holds the city around it, scene/shops.js the low shops.
+// laid, then the rest of the site is handed over one area at a time as parks,
+// and last the lighting comes on across the district. As each place is finished,
+// people come out to use it. Four seasons cycle over the whole scene. This file
+// holds the tower, the parks and the people; scene/district.js holds the city
+// around it, scene/works.js the building site, scene/dining.js the restaurants.
 import * as THREE from "three";
 import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
 import { OutlineEffect } from "three/examples/jsm/effects/OutlineEffect.js";
@@ -17,7 +17,8 @@ import { Pass } from "three/examples/jsm/postprocessing/Pass.js";
 import { UnrealBloomPass } from "three/examples/jsm/postprocessing/UnrealBloomPass.js";
 import { OutputPass } from "three/examples/jsm/postprocessing/OutputPass.js";
 import { buildDistrict, EDGE } from "./district.js";
-import { buildShops } from "./shops.js";
+import { buildWorks } from "./works.js";
+import { buildDining } from "./dining.js";
 
 export function startTower({ canvas, notice, small = false, still = false, season = 0, onReady }) {
   const reduced = matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -77,7 +78,7 @@ export function startTower({ canvas, notice, small = false, still = false, seaso
   const gravelT = repeatTex(canvasTex(256, 256, (g, w) => { const r = rnd(7); g.fillStyle = "#5e554b"; g.fillRect(0, 0, w, w); for (let i = 0; i < 2600; i++) { const v = 70 + r() * 70; g.fillStyle = `rgb(${v},${v - 6},${v - 14})`; g.beginPath(); g.arc(r() * w, r() * w, 0.6 + r() * 1.6, 0, 7); g.fill(); } }));
   // roads: front z 14..22 runs the full width, right x 14..22 the full depth
   tslab(-H, H, 14, 22, -0.05, 0.05, asphaltT, 10); tslab(14, 22, -H, 14, -0.05, 0.05, asphaltT, 10); tslab(14, 22, 22, H, -0.05, 0.05, asphaltT, 10);
-  // granite pavements round the site and along the far kerbs; beyond them the shops
+  // granite pavements round the site and along the far kerbs; beyond them the street works
   for (const [x0, x1, z0, z1] of [[-H, 14, 11, 14], [11, 14, -H, 11], [-H, 14, 22, 23.2], [22, 23.2, -H, 14], [22, 23.2, 22, H], [23.2, H, 22, 23.2]]) tslab(x0, x1, z0, z1, 0, 0.16, walkT, 4);
   const kerb = toon(0xb4b6bc);
   for (const [x0, x1, z0, z1] of [[-H, 14, 13.94, 14.06], [22, H, 13.94, 14.06], [-H, 14, 21.94, 22.06], [22, H, 21.94, 22.06], [13.94, 14.06, -H, 14], [21.94, 22.06, -H, 14], [13.94, 14.06, 22, H], [21.94, 22.06, 22, H]]) slab(x0, x1, z0, z1, 0, 0.19, kerb);
@@ -105,7 +106,7 @@ export function startTower({ canvas, notice, small = false, still = false, seaso
     }
   }
   m0 = mark();
-  hoarding(-14, 11, -4, 11); hoarding(0, 11, 11, 11); hoarding(11, 11, 11, -16); hoarding(11, -16, -14, -16); hoarding(-14, -16, -14, 11);
+  hoarding(-14, 11, -4, 11); hoarding(0, 11, 11, 11); hoarding(11, 11, 11, -16); // the rest of the block: scene/works.js
   for (const x of [-4, 0]) box(0.18, 2.6, 0.18, toon(0x3a3f4a), x, 1.42, 11);
   { const s = new THREE.Mesh(new THREE.PlaneGeometry(4.0, 0.6), glow(0xffffff, { map: signTex("工事車両出入口", 512, 76, "#2b3a55", "#fff", `900 46px ${JP}`) })); s.position.set(-2, 2.5, 11.08); scene.add(s); }
   collect(m0, hoardG);
@@ -147,16 +148,21 @@ export function startTower({ canvas, notice, small = false, still = false, seaso
   // ---------- site office: three storeys of site cabins, front left ----------
   m0 = mark();
   {
-    const wallM = toon(0xe9ecef), winLit = glow(0xffd8a0), winDim = glow(0x6b7896);
+    // stacked steel cabins with an open gallery and stairs on the outside, and the safety banner
+    const wallM = toon(0xc3cad2), band = toon(0x2f6fb0), winLit = glow(0xc9d8e6), winDim = glow(0x4c5a70), rail = fine(toon(0xe0b03a), 0.4);
     for (let k = 0; k < 3; k++) {
       const y = 0.12 + k * 1.36;
-      box(6.8, 1.3, 3.0, wallM, -10, y + 0.65, 7.5, null, 0.03);
-      for (let i = 0; i < 6; i++) { const w = new THREE.Mesh(new THREE.PlaneGeometry(0.7, 0.5), (i + k) % 3 ? winLit : winDim); w.position.set(-12.9 + i * 1.16, y + 0.75, 9.01); scene.add(w); }
+      for (let c = 0; c < 3; c++) box(2.22, 1.3, 2.6, wallM, -12.28 + c * 2.28, y + 0.65, 7.3, null, 0.03);
+      box(6.84, 0.16, 2.66, band, -10, y + 1.2, 7.3);
+      for (let i = 0; i < 6; i++) { const w = new THREE.Mesh(new THREE.PlaneGeometry(0.86, 0.42), (i * 2 + k) % 5 ? winLit : winDim); w.position.set(-12.84 + i * 1.14, y + 0.76, 8.64); scene.add(w); }
+      if (k) { box(7.6, 0.07, 0.95, STEEL, -9.7, y - 0.02, 9.1); for (const h of [0.32, 0.62]) box(7.6, 0.04, 0.04, rail, -9.7, y + h, 9.55); for (let i = 0; i < 6; i++) box(0.04, 0.62, 0.04, rail, -13.45 + i * 1.5, y + 0.31, 9.55); }
+      if (k < 2) add(new THREE.Mesh(barGeo(V(k ? -6.2 : -8.4, y, 9.85), V(k ? -8.4 : -6.2, y + 1.36, 9.85), 0.16), STEEL)); // stairs, flight by flight
     }
-    for (let k = 1; k < 3; k++) box(0.9, 0.06, 3.2, STEEL, -6.1, 0.12 + k * 1.36, 7.5); // stair landings
-    box(7.0, 0.14, 3.2, toon(0x5d6672), -10, 4.27, 7.5, null, 0.02);
-    const sign = new THREE.Mesh(new THREE.PlaneGeometry(3.4, 0.5), glow(0xffffff, { map: signTex("作業所", 512, 76, "#fff", "#1f3f6a", `800 40px ${JP}`) })); sign.position.set(-10, 4.62, 9.0); scene.add(sign);
-    const warm = new THREE.PointLight(0xffb866, 18, 10, 1.4); warm.position.set(-10, 2.2, 10.4); scene.add(warm);
+    for (const x of [-13.45, -10.6, -7.7, -5.95]) box(0.09, 2.9, 0.09, STEEL, x, 1.5, 9.55);
+    box(7.0, 0.12, 2.8, toon(0x5d6672), -10, 4.24, 7.3, null, 0.02);
+    for (const x of [-12.4, -11.2, -8.2]) box(0.8, 0.45, 0.6, toon(0x9aa0a6), x, 4.52, 6.8, null, 0.03);
+    const sign = new THREE.Mesh(new THREE.PlaneGeometry(4.6, 0.62), glow(0xffffff, { map: signTex("安全第一　作業所", 640, 86, "#e9ece9", "#1f7a4a", `900 54px ${JP}`), color: 0xc8c8c8 })); sign.position.set(-10, 4.72, 8.5); scene.add(sign); box(4.7, 0.7, 0.05, DARK, -10, 4.72, 8.46);
+    const work = new THREE.PointLight(0xdfe8ff, 9, 9, 1.5); work.position.set(-10, 3.0, 11.4); scene.add(work);
   }
   { // a cat asleep on the office step, out of the rain
     const cat = new THREE.Group(); cat.position.set(-6.2, 0.2, 9.4); cat.rotation.y = 0.4; cat.scale.setScalar(1.4); scene.add(cat);
@@ -366,7 +372,7 @@ export function startTower({ canvas, notice, small = false, still = false, seaso
     makeCrane({ cx: -12.7, cz: -15.1, jl: 18, cj: 6, rot0: 2.47, amp: 0.45, phase: 2.1, lift: 2.6, yardSign: -1, tieTo: (y) => [barGeo(V(-12.1, y, -14.5), V(BX0 - 0.2, y, BZ0 - 0.6), 0.14), barGeo(V(-12.1, y, -14.1), V(BX0 - 0.6, y, BZ0 - 0.2), 0.14)] }),
   ];
 
-  // ---------- around the site: low restaurants and shops (scene/shops.js), cleared for parks after topping out ----------
+  // ---------- around the site: the rest of the site (scene/works.js), handed over as parks after topping out ----------
   const TRUNK = toon(0x4e3a2c), hedgeM = toon(0x2b4a32), WOOD = toon(0x7a5a3c), GSTONE = toon(0x9a958a);
   const leafMats = { leaf: toon(0x3d6a46), dark: toon(0x2b5036), red: toon(0xa94a30), gold: toon(0xc49f3e), pink: toon(0xeab3c3) };
   function forest() { // trees collected as geometry and merged into a handful of meshes
@@ -385,10 +391,10 @@ export function startTower({ canvas, notice, small = false, still = false, seaso
   // street trees on the pavements round the site
   { const F = forest(); for (const x of [-26, -22, -18, -10, -6, 4, 8]) F.plant("gold", x, 12.4, 0.8); for (const z of [-26, -22, -18, -14, -10, -6, -2, 2, 6]) F.plant("gold", 12.4, z, 0.8); F.grow(); }
 
-  // four zones, each cleared and turned into a park in its own overtime slot
+  // four zones, part of the site until topping out, each turned into a park in its own overtime slot
   function zone(cx, cz, w) {
-    const Z = { shops: new THREE.Group(), park: new THREE.Group(), haloM: new THREE.SpriteMaterial({ map: haloTex, color: 0xffdcaa, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, toneMapped: false, opacity: 0 }) };
-    scene.add(Z.shops, Z.park); Z.park.visible = false;
+    const Z = { works: new THREE.Group(), park: new THREE.Group(), haloM: new THREE.SpriteMaterial({ map: haloTex, color: 0xffdcaa, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, toneMapped: false, opacity: 0 }) };
+    scene.add(Z.works, Z.park); Z.park.visible = false;
     Z.dust = new THREE.Sprite(new THREE.SpriteMaterial({ map: haloTex, color: 0x8a8274, transparent: true, depthWrite: false, opacity: 0 }));
     Z.dust.position.set(cx, 3, cz); Z.dust.scale.set(w, w * 0.45, 1); Z.dust.visible = false; scene.add(Z.dust);
     return Z;
@@ -491,7 +497,7 @@ export function startTower({ canvas, notice, small = false, still = false, seaso
     for (const [x, z] of [[-26.4, -14.2], [-15.3, -19.4], [-23.6, -8.2], [-19, -27]]) F.plant("red", x, z, 0.75, 0.22);
     F.grow(g);
   }
-  // across both roads: the shops become ginkgo promenades, with a flower bed and a clock at the corner
+  // across both roads: the street works become ginkgo promenades, with a flower bed and a clock at the corner
   {
     const Z = zRoads, g = Z.park, F = forest();
     tslab(-H, 14, 23.2, H, 0.16, 0.05, walkT, 4, {}, g); tslab(23.2, H, -H, 14, 0.16, 0.05, walkT, 4, {}, g); tslab(23.2, H, 23.2, H, 0.16, 0.05, walkT, 4, {}, g);
@@ -559,7 +565,7 @@ export function startTower({ canvas, notice, small = false, still = false, seaso
   cars.forEach(placeCar);
   const phaseAt = (tt) => { const c = tt % 24; return { x: c < 10 ? 0 : c < 12.5 ? 1 : 2, z: c >= 13 && c < 21 ? 0 : c >= 21 && c < 23.5 ? 1 : 2 }; };
 
-  // ---------- overtime: first the tower's forecourt, then the shops come down one area at a time ----------
+  // ---------- overtime: first the tower's forecourt, then the site is handed over one area at a time ----------
   const fac = (name) => { const g = new THREE.Group(); g.name = name; scene.add(g); return g; };
   const plazaT = repeatTex(canvasTex(256, 256, (g, w) => { const r = rnd(21); g.fillStyle = "#8c867c"; g.fillRect(0, 0, w, w); for (let y = 0; y < 4; y++) for (let x = 0; x < 4; x++) { const v = 160 + r() * 18; g.fillStyle = `rgb(${v + 8},${v + 2},${v - 8})`; g.fillRect(x * 64 + 1, y * 64 + 1, 62, 62); } }));
   const darkPaveT = repeatTex(canvasTex(128, 128, (g, w) => { const r = rnd(29); g.fillStyle = "#2c2b2a"; g.fillRect(0, 0, w, w); for (let y = 0; y < 4; y++) for (let x = 0; x < 4; x++) { const v = 50 + r() * 16; g.fillStyle = `rgb(${v},${v - 1},${v - 3})`; g.fillRect(x * 32 + 1, y * 32 + 1, 30, 30); } }));
@@ -594,10 +600,10 @@ export function startTower({ canvas, notice, small = false, still = false, seaso
     F.grow(g);
     amen.push({ g, name: "拆塔吊和围挡，做好楼前广场和水景", crowd: "forecourt" });
   }
-  amen.push({ zone: zBack, name: "拆后面的小店，改成樱花草坪", crowd: "back" });
-  amen.push({ zone: zLF, name: "拆左前的小店，改成儿童游乐场", crowd: "lf" });
-  amen.push({ zone: zLB, name: "拆左后的小店，改成日式庭园", crowd: "lb" });
-  amen.push({ zone: zRoads, name: "拆马路对面的小店，改成银杏步道，楼前铺银杏大道，左侧街道改成步行街", crowd: "roads" });
+  amen.push({ zone: zBack, name: "后面的工地收工，改成樱花草坪", crowd: "back" });
+  amen.push({ zone: zLF, name: "左前的工地收工，改成儿童游乐场", crowd: "lf" });
+  amen.push({ zone: zLB, name: "左后的工地收工，改成日式庭园", crowd: "lb" });
+  amen.push({ zone: zRoads, name: "马路对面的工地收工，改成银杏步道，楼前铺银杏大道，左侧街道改成步行街", crowd: "roads" });
   // 6: facade lighting: warm uplights at the foot of the tower, the lantern brightens, thin corner lines
   const show = { e: 0 };
   {
@@ -627,12 +633,12 @@ export function startTower({ canvas, notice, small = false, still = false, seaso
     officeG.visible = f0 < 0.4; // the site office makes way for the forecourt
     amen.forEach((a, k) => {
       const s = slot(k);
-      if (a.zone) { // demolition first, then the park grows in
+      if (a.zone) { // the yard is cleared first, then the park grows in
         const Z = a.zone, dA = clamp01(s / 0.45), e = ease(clamp01((s - 0.45) / 0.5));
-        Z.shops.visible = dA < 1; Z.shops.scale.set(1, Math.max(0.001, 1 - ease(dA)), 1);
+        Z.works.visible = dA < 1; Z.works.scale.set(1, Math.max(0.001, 1 - ease(dA)), 1);
         Z.dust.visible = dA > 0 && dA < 1; Z.dust.material.opacity = Math.sin(dA * Math.PI) * 0.55;
         Z.park.visible = e > 0.001; Z.park.scale.set(1, Math.max(0.001, e), 1); Z.haloM.opacity = 0.75 * e;
-        crowd.gate[a.crowd] = e; crowd.gate[a.crowd + "-shops"] = 1 - clamp01(dA * 3); // guests leave before the shops go
+        crowd.gate[a.crowd] = e; crowd.gate[a.crowd + "-site"] = 1 - clamp01(dA * 3); // the crew leaves before the yard goes
         return;
       }
       const e = ease(clamp01(k === 0 ? (f0 - 0.4) / 0.6 : s / 0.7));
@@ -640,16 +646,16 @@ export function startTower({ canvas, notice, small = false, still = false, seaso
       if (a.fade) show.e = e; else a.g.scale.set(1, Math.max(0.001, e), 1);
       if (a.crowd) crowd.gate[a.crowd] = e;
     });
-    Object.assign(crowd.gate, district.apply(slot));
+    Object.assign(crowd.gate, district.apply(slot)); works.apply(slot); dining.apply(slot);
     crowd.gate.street = ease(clamp01(f0 / 0.3)); // people on the pavements from the moment the planned end has passed
   }
 
-  // ---------- the city around the block, and the shops between it and the site ----------
+  // ---------- the city around the block, the site, and the ground-floor restaurants ----------
   const kit = { scene, small, toon, glow, fine, noOutline, canvasTex, repeatTex, rnd, forest, haloTex, V, blinkers,
-    T: { asphalt: asphaltT, walk: walkT, lawn: lawnT, plaza: plazaT, strata: strataT },
+    T: { gravel: gravelT, asphalt: asphaltT, walk: walkT, lawn: lawnT, plaza: plazaT, strata: strataT },
     M: { hedge: hedgeM, shrub: noOutline(toon(0x35573d)), water: waterM, pole: poleM, lampHead: glow(0xfff0cc), dark: DARK, wood: WOOD, champ: CHAMP } };
   const district = buildDistrict(kit);
-  buildShops(kit, district.tools, { back: zBack, leftFront: zLF, leftBack: zLB, roads: zRoads });
+  const works = buildWorks(kit, district.tools, { back: zBack, leftFront: zLF, leftBack: zLB, roads: zRoads }, panelM), dining = buildDining(kit, district.tools);
 
   // ---------- people: once the work runs past the planned end, the finished block comes alive ----------
   // In the district some are out from the start, in the lanes and on the outer pavements.
@@ -657,7 +663,7 @@ export function startTower({ canvas, notice, small = false, still = false, seaso
   // benches, and children play in the playground. Each group turns up as its place is finished,
   // one by one. Umbrellas open in wet weather. All figures share a few instanced meshes.
   const crowd = (() => {
-    const gate = { city: 1, under: 0, avenue: 0, mall: 0, passage: 0, "back-shops": 0, "lf-shops": 0, "lb-shops": 0, "roads-shops": 0, street: 0, forecourt: 0, back: 0, lf: 0, lb: 0, roads: 0 }, walkers = [], pr = rnd(61);
+    const gate = { city: 1, under: 0, avenue: 0, mall: 0, passage: 0, "back-site": 0, "lf-site": 0, "lb-site": 0, "roads-site": 0, street: 0, forecourt: 0, back: 0, lf: 0, lb: 0, roads: 0 }, walkers = [], pr = rnd(61);
     const COATS = [0x2b3445, 0x3a3f4a, 0x5d4436, 0x8a8f98, 0x1f2a40, 0xb8ab92, 0x46553a, 0x6e2f2f, 0xd8d2c4, 0x2f4f5e];
     const KIDS = [0xf2b01e, 0xd9483a, 0x3f7fc8, 0x2f9f8a, 0xf08fb0, 0x9acd4a];
     const UMBS = [0x1a1b1f, 0xf2eee6, 0x2f4a6e, 0xc0392b, 0x3d6a46, 0xe8b54a, 0x8a6fb0, 0xbfd4e8, 0x1a1b1f, 0x2f4a6e];
@@ -721,11 +727,18 @@ export function startTower({ canvas, notice, small = false, still = false, seaso
     for (let k = 0; k < 10; k += small ? 3 : 1) { const z = -23.6 + k * 3.6; stay("mall", 0.14, -35, z - 0.72, 0, { sit: true, dry: true }); if (k % 2) stay("mall", 0.14, -35, z + 0.72, Math.PI, { sit: true, dry: true }); }
     walk("passage", 0.18, [[-7.2, -52], [-7.2, -37], [8, -37]], { n: 2 });
     walk("under", -3.44, [[-42, 44.4], [42, 44.4]], { n: nn(16), both: true }); walk("under", -3.44, [[-42, 42.6], [42, 42.6]], { n: nn(8), both: true }); for (let k = 0; k < nn(12); k++) stay("under", -5.69, -36 + k * 6.3, 44.3, Math.PI);
-    // guests in the lanes and along the shopfronts while the low blocks still stand
-    walk("back-shops", 0.18, [[-13, -22.6], [10, -22.6]], { n: nn(5), both: true }); walk("back-shops", 0.18, [[10, -21.8], [-13, -21.8]], { n: nn(4), both: true });
-    walk("lf-shops", 0.18, [[-21.2, 6], [-21.2, -5.6]], { n: nn(4), both: true }); walk("lb-shops", 0.18, [[-20.8, -6.2], [-20.8, -27.4]], { n: nn(5), both: true });
-    for (const [where, x, z] of [["lf-shops", -22.7, -3.6], ["lf-shops", -22.7, 0.2], ["lf-shops", -22.7, 4], ["lb-shops", -19.4, -24], ["lb-shops", -19.4, -16], ["lb-shops", -19.4, -9]]) { stay(where, 0.18, x - 0.6, z, Math.PI / 2, { sit: true, dry: true }); stay(where, 0.18, x + 0.6, z, -Math.PI / 2, { sit: true, dry: true }); }
-    walk("roads-shops", 0.16, [[-27, 22.9], [13.4, 22.9]], { n: nn(5), both: true }); walk("roads-shops", 0.16, [[22.9, 13.4], [22.9, -27]], { n: nn(5), both: true });
+    // the crew: helmets and high-visibility vests, in every part of the site
+    walk("back-site", 0.14, [[-13, -17.4], [9.6, -17.4]], { n: nn(3), both: true }); walk("back-site", 0.14, [[-12, -21.2], [8, -21.2]], { n: nn(3), both: true }); stay("back-site", 0.12, -6.2, -21.3, -1.2); stay("back-site", 0.12, 3.2, -20.9, 2.2); stay("back-site", 0.12, 3.9, -20.7, -1.9);
+    walk("lf-site", 0.14, [[-22.3, 10], [-22.3, -5]], { n: nn(3), both: true }); walk("lf-site", 0.14, [[-18.6, -5], [-18.6, 6.6]], { n: nn(2), both: true }); stay("lf-site", 0.12, -23.2, 8.8, -1.4); stay("lf-site", 0.12, -22.9, 6.2, -1.9); stay("lf-site", 0.12, -15.4, 6.2, 2.6);
+    walk("lb-site", 0.14, [[-22.3, -26], [-22.3, -7]], { n: nn(3), both: true }); walk("lb-site", 0.14, [[-18.6, -7], [-18.6, -26]], { n: nn(2), both: true }); stay("lb-site", 0.12, -15.2, -20.4, -1.2); stay("lb-site", 0.12, -15.2, -14.8, -1.7);
+    walk("roads-site", 0.14, [[-25, 34.8], [10, 34.8]], { n: nn(4), both: true }); walk("roads-site", 0.14, [[-25, 39], [8, 39]], { n: nn(3), both: true }); stay("roads-site", 0.12, -17.2, 41.2, -1.5); stay("roads-site", 0.12, 0.6, 42.6, 1.4); stay("roads-site", 0.12, 0.3, 40.8, 1.8);
+    walk("roads-site", 0.17, [[-26, 24.35], [12, 24.35]], { n: nn(4), both: true }); walk("roads-site", 0.17, [[24.35, 12], [24.35, -26]], { n: nn(4), both: true }); stay("roads-site", 0.17, -4.6, 24.2, 0); stay("roads-site", 0.17, 24.2, 4.4, Math.PI / 2);
+    // guests on the terraces and along the restaurants once they open
+    walk("forecourt", 0.2, [[6.9, -14.2], [-10.9, -14.2]], { n: nn(3), both: true });
+    for (const [x, z] of [[-20.2, -37.7], [-11.2, -37.7], [6.2, -37.7]]) { stay("passage", 0.12, x - 0.62, z, Math.PI / 2, { sit: true, dry: true }); stay("passage", 0.12, x + 0.62, z, -Math.PI / 2, { sit: true, dry: true }); }
+    walk("mall", 0.17, [[-37.3, -25], [-37.3, 11]], { n: nn(4), both: true }); walk("mall", 0.17, [[28.4, -25], [28.4, 11]], { n: nn(4), both: true }); for (const z of [-22.8, -2.4, 9]) { stay("mall", 0.12, 28.58, z, Math.PI / 2, { sit: true, dry: true }); stay("mall", 0.12, 29.82, z, -Math.PI / 2, { sit: true, dry: true }); }
+    const VESTS = [0xe8772a, 0xc8d24a, 0xe8772a, 0x3f6fa8];
+    walkers.forEach((w, i) => { if (/-site$/.test(w.where)) { w.crew = true; w.wetAt = 9; w.coat = VESTS[i % 4]; w.v *= 0.8; } });
     for (const w of walkers) if (w.where === "under") w.wetAt = 9; // no umbrellas indoors
 
     const N = walkers.length, inst = (m) => { m.instanceMatrix.setUsage(THREE.DynamicDrawUsage); m.frustumCulled = false; m.castShadow = m.receiveShadow = false; scene.add(m); return m; };
@@ -734,12 +747,12 @@ export function startTower({ canvas, notice, small = false, still = false, seaso
     const parts = {
       legs: inst(new THREE.InstancedMesh(legG, mat(0x23262d), N * 2)),
       body: inst(new THREE.InstancedMesh(new THREE.CylinderGeometry(0.12, 0.155, 0.44, 8), mat(0xffffff), N)),
-      head: inst(new THREE.InstancedMesh(new THREE.SphereGeometry(0.1, 10, 8), mat(0xe6c3a0), N)),
+      head: inst(new THREE.InstancedMesh(new THREE.SphereGeometry(0.1, 10, 8), mat(0xffffff), N)),
       umb: inst(new THREE.InstancedMesh(new THREE.ConeGeometry(0.46, 0.2, 10), mat(0xffffff, { side: THREE.DoubleSide }), N)),
       stick: inst(new THREE.InstancedMesh(new THREE.CylinderGeometry(0.012, 0.012, 0.5, 5), mat(0x1a1b1f), N)),
     };
     const col = new THREE.Color();
-    walkers.forEach((w, i) => { parts.body.setColorAt(i, col.setHex(w.coat)); parts.umb.setColorAt(i, col.setHex(w.umb)); });
+    walkers.forEach((w, i) => { parts.body.setColorAt(i, col.setHex(w.coat)); parts.umb.setColorAt(i, col.setHex(w.umb)); parts.head.setColorAt(i, col.setHex(w.crew ? (i % 3 ? 0xf2c21e : 0xf4f2ea) : 0xe6c3a0)); });
     const B = new THREE.Matrix4(), M = new THREE.Matrix4(), L = new THREE.Matrix4(), R = new THREE.Matrix4(), Q = new THREE.Quaternion(), P = new THREE.Vector3(), SV = new THREE.Vector3(), Y = new THREE.Vector3(0, 1, 0), ZERO = new THREE.Matrix4().makeScale(0, 0, 0);
     const T = (x, y, z) => new THREE.Matrix4().makeTranslation(x, y, z);
     const BODY = T(0, 0.64, 0), HEAD = T(0, 0.97, 0), UMB = T(0.05, 1.32, 0.06), STICK = T(0.08, 1.08, 0.05);
@@ -953,6 +966,7 @@ export function startTower({ canvas, notice, small = false, still = false, seaso
       c.ties.forEach(({ t: tt, k }) => (tt.visible = k < done - 1));
     }
     rainTop = Math.max(30, sceneTop(q) + 6);
+    works.progress(q);
     applyOvertime(Math.max(0, x - 1));
   }
   applyProgress(shown);
@@ -1014,7 +1028,7 @@ export function startTower({ canvas, notice, small = false, still = false, seaso
     } else for (let i = 0; i < SPARKS; i++) sparkPos[i * 3 + 1] = -100;
     sparkGeo.attributes.position.needsUpdate = true;
     crowd.update(dt * live);
-    district.update(dt * live, controls.getAzimuthalAngle());
+    works.update(dt * live); district.update(dt * live, controls.getAzimuthalAngle());
     reflTex.offset.x = controls.getAzimuthalAngle() * 0.22; // the reflection slides as the view turns, as real glass does
     if (amen[0].g.visible) bubblers.forEach(({ j, ph: q }) => { const hh = 0.35 + 0.2 * Math.sin(t * 2.6 + q); j.scale.y = hh; j.position.y = 0.53 + hh / 2; });
     // lantern and facade lighting: warm, steady, a slow breath at most
