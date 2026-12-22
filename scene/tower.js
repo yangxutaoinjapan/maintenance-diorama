@@ -894,7 +894,7 @@ export function startTower({ canvas, notice, small = false, still = false, seaso
     const sn = HOME.y, cs = Math.hypot(HOME.x, HOME.z), top = Math.max(h - (q >= 0.999 ? 6 : 3), 40);
     // each point as [height in the picture, distance towards the camera], seen from HOME
     const hi = [top * cs + 6.5 * sn, top * sn - 6.5 * cs], lo = [-EDGE.depth * 0.9 * cs - EDGE.z1 * sn, EDGE.z1 * cs - EDGE.depth * sn];
-    const mHi = portrait ? 0.62 : 0.93, mLo = portrait ? 0.8 : 0.97; // how much of the half frame each may use
+    const mHi = portrait ? 0.62 : 0.82, mLo = portrait ? 0.8 : 1.02; // how much of the half frame each may use; the top leaves room for the header
     let dist = (hi[0] - lo[0] + hi[1] * tv * mHi + lo[1] * tv * mLo) / (tv * (mHi + mLo));
     if (portrait) { // upright screens frame the block and let the district run off both sides
       const block = Math.max((((h + 6.2) / 2) * 1.08) / tv, (S * 0.5) / (tv * camera.aspect)) + S * 0.2;
@@ -1014,7 +1014,7 @@ export function startTower({ canvas, notice, small = false, still = false, seaso
     } else for (let i = 0; i < SPARKS; i++) sparkPos[i * 3 + 1] = -100;
     sparkGeo.attributes.position.needsUpdate = true;
     crowd.update(dt * live);
-    district.update(dt * live, t, controls.getAzimuthalAngle());
+    district.update(dt * live, controls.getAzimuthalAngle());
     reflTex.offset.x = controls.getAzimuthalAngle() * 0.22; // the reflection slides as the view turns, as real glass does
     if (amen[0].g.visible) bubblers.forEach(({ j, ph: q }) => { const hh = 0.35 + 0.2 * Math.sin(t * 2.6 + q); j.scale.y = hh; j.position.y = 0.53 + hh / 2; });
     // lantern and facade lighting: warm, steady, a slow breath at most

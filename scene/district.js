@@ -215,6 +215,7 @@ export function buildDistrict(kit) {
 
   // slot 6: warm uplights at the foot of the street walls, so the stone glows from below
   const washG = glows(root, washPts, 5.5, 0xffc98a, 0);
+  let clock = 0; // the train's own time
   return {
     // for scene/shops.js: the same merging, glows and paving
     tools: { bag, glows, paving: plazaM, paleStone: paleM },
@@ -232,9 +233,9 @@ export function buildDistrict(kit) {
       return { under: s0, avenue: s4e, mall: s4e, passage: s1 };
     },
     // towers between the camera and the site duck to their podium, so the site is never hidden
-    update(dt, t, azimuth) {
+    update(dt, azimuth) {
       for (const b of towers) { let d = Math.abs(azimuth - b.az) % (Math.PI * 2); if (d > Math.PI) d = Math.PI * 2 - d; const want = clamp01((d - 0.5) / 0.3); b.k += (want - b.k) * Math.min(1, dt * 3); const e = ease(clamp01(b.k)); b.g.visible = e > 0.01; b.g.scale.y = Math.max(0.01, e); }
-      const c = t % 26, u = c < 7 ? -1 + (1 - Math.pow(1 - c / 7, 2)) : c < 14 ? 0 : c < 21 ? Math.pow((c - 14) / 7, 2) : 2; placeTrain(u * 84); // in, a stop at the platform, and out again
+      clock += dt; const c = clock % 26, u = c < 7 ? -1 + (1 - Math.pow(1 - c / 7, 2)) : c < 14 ? 0 : c < 21 ? Math.pow((c - 14) / 7, 2) : 2; placeTrain(u * 84); // in, a stop at the platform, and out again
     },
   };
 }
