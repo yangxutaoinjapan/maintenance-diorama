@@ -1,6 +1,7 @@
-// A street of the business district, cut open along its front. Every building is one
-// service; the tunnel and the halls under the street are what they all run on. Each
-// follows its own schedule. This file lays them out, turns models.js into meshes and
+// A square in the business district, cut open along its front. The buildings stand round
+// it, one for each service, and turn their doors to it; a place nobody has taken yet is
+// a shopping house. The tunnel and the halls under the street are what they all run on.
+// Each follows its own schedule. This file lays them out, turns models.js into meshes and
 // keeps light, camera and weather in the look of scene/tower.js.
 import * as THREE from "three";
 import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
@@ -11,60 +12,176 @@ import { UnrealBloomPass } from "three/examples/jsm/postprocessing/UnrealBloomPa
 import { OutputPass } from "three/examples/jsm/postprocessing/OutputPass.js";
 import { Bag, C, rnd, ginkgo } from "./kit.js";
 import { buildModel, topOf, HALL } from "./models.js";
+import { buildMall, buildFountain, mallTop, officesBehind } from "./plaza.js";
+import { bridge, rimAt, lookOf, floorY } from "./offices.js";
 import { ACCENTS } from "../../src/schedule.ts";
+import { LAMPS, makeLook } from "./look.js";
 
 const clamp = (x, a = 0, b = 1) => Math.max(a, Math.min(b, x)),
   ease = (x) => x * x * (3 - 2 * x);
-const PITCH = 13.4,
-  HALF = 6; // plots are 12 wide with a lane between them
+const HALF = 6, // plots are 12 wide
+  PLACES = 6; // how many stand round the square at least
+// from a plot's own frame to the ground: moved to x, z and turned by a
+const toWorld = (q, x, z) => [q.x + x * Math.cos(q.a) + z * Math.sin(q.a), q.z - x * Math.sin(q.a) + z * Math.cos(q.a)];
+const cornersOf = (q, e = HALF, f = e) => [[-e, -f], [e, -f], [e, f], [-e, f]].map(([x, z]) => toWorld(q, x, z));
+// the widest gap between two plots along either one's sides; below nought they overlap
+function gapOf(A, B) {
+  let g = -1e9;
+  for (const q of [A, B])
+    for (const k of [0, Math.PI / 2]) {
+      const n = [Math.sin(q.a + k), Math.cos(q.a + k)],
+        on = (Q) => cornersOf(Q).map((v) => v[0] * n[0] + v[1] * n[1]),
+        a = on(A),
+        b = on(B);
+      g = Math.max(g, Math.min(...a) - Math.max(...b), Math.min(...b) - Math.max(...a));
+    }
+  return g;
+}
+// places on a bow open to the viewer, as tight as the plots allow; the outer ones turn a little towards the viewer
+function bow(m) {
+  for (let r = 14; ; r += 0.25) {
+    const Q = Array.from({ length: m }, (_, i) => {
+      const t = ((i / (m - 1)) * 2 - 1) * 1.396;
+      return { x: Math.sin(t) * r, z: -Math.cos(t) * r * 1.05, a: -t * 0.65 };
+    });
+    if (Q.every((q, i) => !i || gapOf(Q[i - 1], q) > 0.4)) {
+      const front = Math.max(...Q.flatMap((q) => cornersOf(q).map((v) => v[1])));
+      for (const q of Q) q.z += -2.7 - front;
+      return { Q, r, z: -2.7 - front };
+    }
+  }
+}
 // light round the edge of each plot: what a visitor can read without a word
-export const LIGHTS = { wait: 0x7f9ff0, run: 0xffa53a, late: 0xff4a34, done: 0x4fe0b4 };
+export const LIGHTS = { wait: 0x7f9ff0, run: 0xffa53a, late: 0xff4a34, done: 0x4fe0b4, down: 0xff4a34 };
 
-// where each service goes: buildings side by side along the street, halls under it, one tunnel through all
+// the ground behind each plot, shared out between neighbours: everything up to the street behind and the edge of the
+// block, less a passage between one and the next. In each plot's own frame, back left corner first.
+const PASSAGE = 1.05;
+function yardsOf(Q, x0, x1, zr) {
+  const cutBy = (P, m, n) => {
+    // keep the part of P on the side of m that n points to
+    const out = [],
+      on = (p) => (p[0] - m[0]) * n[0] + (p[1] - m[1]) * n[1];
+    P.forEach((a, i) => {
+      const b = P[(i + 1) % P.length],
+        ka = on(a),
+        kb = on(b);
+      if (ka >= 0) out.push(a);
+      if (ka >= 0 !== kb >= 0) out.push([a[0] + ((b[0] - a[0]) * ka) / (ka - kb), a[1] + ((b[1] - a[1]) * ka) / (ka - kb)]);
+    });
+    return out;
+  };
+  const back = (q) => [-Math.sin(q.a), -Math.cos(q.a)];
+  return Q.map((q, i) => {
+    const b = back(q);
+    let P = [[x0 + 1.3, zr], [x0 + 1.3, -3], [x1 - 1.3, -3], [x1 - 1.3, zr]];
+    P = cutBy(P, toWorld(q, 0, -4.78), b);
+    P = cutBy(P, toWorld(q, 0, -15), [-b[0], -b[1]]);
+    for (const [k, s] of [[i - 1, -1], [i + 1, 1]]) {
+      const o = Q[k];
+      if (!o) continue;
+      const A = toWorld(q, s * HALF, -2),
+        B = toWorld(o, -s * HALF, -2),
+        c = back(o),
+        l = Math.hypot(b[0] + c[0], b[1] + c[1]),
+        d = [(b[0] + c[0]) / l, (b[1] + c[1]) / l],
+        n = s > 0 ? [d[1], -d[0]] : [-d[1], d[0]],
+        k0 = (q.x - A[0]) * n[0] + (q.z - A[1]) * n[1] > 0 ? 1 : -1,
+        N = [n[0] * k0, n[1] * k0];
+      P = cutBy(P, [(A[0] + B[0]) / 2 + N[0] * PASSAGE, (A[1] + B[1]) / 2 + N[1] * PASSAGE], N);
+    }
+    if (P.length < 3) return null;
+    const co = Math.cos(q.a),
+      si = Math.sin(q.a);
+    let Y = P.map(([x, z]) => [(x - q.x) * co - (z - q.z) * si, (x - q.x) * si + (z - q.z) * co]).filter((p, j, all) => Math.hypot(p[0] - all[(j + 1) % all.length][0], p[1] - all[(j + 1) % all.length][1]) > 0.3);
+    const area = Y.reduce((a, p, j) => a + p[0] * Y[(j + 1) % Y.length][1] - Y[(j + 1) % Y.length][0] * p[1], 0) / 2;
+    if (Math.abs(area) < 14) return null; // too little to build on
+    if (area > 0) Y.reverse();
+    return Y;
+  });
+}
+
+// where each service goes: buildings round the square, halls under the street in front, one tunnel through all
 export function layout(works) {
   const net = works.find((w) => w.model === "network"),
     halls = works.filter((w) => w.model === "room"),
     rest = works.filter((w) => w.model === "building"),
-    n = rest.length;
-  const W = Math.max(n * PITCH, 34) + 1.6,
+    n = rest.length,
+    { Q, r, z: zc } = bow(Math.max(PLACES, n)),
+    all = Q.flatMap((q) => cornersOf(q)),
+    W = Math.max(...all.map((v) => v[0])) * 2 + 2.4,
     x0 = -W / 2,
     x1 = W / 2,
-    z = -7.6;
+    first = Math.floor((Q.length - n) / 2); // services take the middle places, shops the ends
+  const rear = Math.min(...all.map((v) => v[1])) - 6.5; // where the street behind begins
+  yardsOf(Q, x0, x1, rear + 1).forEach((yard, i) => (Q[i].yard = yard));
   const plots = rest.map((work, i) => ({
-    x: (i - (n - 1) / 2) * PITCH,
-    z,
+    ...Q[first + i],
     work,
     look: work.look ?? i,
     top: topOf(work.look ?? i),
     color: work.color || ACCENTS[(work.look ?? i) % ACCENTS.length],
   }));
+  const shops = Q.filter((_, i) => i < first || i >= first + n).map((q, i, all) => {
+    const k = all.length - 1 - i,
+      kind = k && 1 + ((k - 1) % 2); // the one with the glass hall first, the rest in turn
+    return { ...q, kind, top: mallTop(kind) };
+  });
+  const heart = { x: 0, z: (zc - r * 1.05 + 7 - 1.5) / 2 - 0.6, r: 4.2 }; // the fountain
   const step = W / Math.max(1, halls.length),
     w = Math.min(22, step - 5),
     rooms = halls.map((work, i) => ({ x: x0 + step * (i + 0.5), w, work, kind: work.kind ?? i }));
-  // one line for each building, in its own colour, from the halls it runs on
+  // one line for each building, in its own colour, from the halls it runs on: up in the middle, across the road,
+  // round the fountain and out to its door
   const lanes = plots.map((q, i) => {
-    const f = rooms.filter((r) => !q.work.uses || q.work.uses.includes(r.work.id));
-    return { x: q.x, color: q.color, y: -3.78 + i * 0.14, from: f.map((r) => ({ x: r.x + (i - (n - 1) / 2) * 0.34, id: r.work.id })) };
+    const f = rooms.filter((h) => !q.work.uses || q.work.uses.includes(h.work.id)),
+      x = (i - (n - 1) / 2) * Math.min(0.9, 8 / n),
+      door = toWorld(q, 0, 5.9),
+      turn = Math.atan2(door[0] - heart.x, door[1] - heart.z), // 0 towards the viewer
+      ring = heart.r + 0.75 + 0.36 * Math.round((1 - Math.abs(turn) / Math.PI) * n * 0.9),
+      path = [[x, -1.5]],
+      from = Math.asin(Math.max(-1, Math.min(1, x / ring))),
+      steps = Math.max(2, Math.ceil(Math.abs(turn - from) / 0.16));
+    for (let k = 0; k <= steps; k++) {
+      const a = from + ((turn - from) * k) / steps;
+      path.push([heart.x + Math.sin(a) * ring, heart.z + Math.cos(a) * ring]);
+    }
+    path.push(door);
+    return { x, color: q.color, y: -3.78 + i * 0.14, path, from: f.map((h) => ({ x: h.x + (i - (n - 1) / 2) * 0.34, id: h.work.id })) };
   });
-  const cross =
-    plots.length > 1
-      ? plots
-          .slice(1)
-          .map((q) => q.x - PITCH / 2)
-          .filter((x) => Math.abs(x) > 11 && Math.abs(x) < W / 2 - 4)
-      : [];
+  // a bridge wherever two neighbours belong together
+  const bridges = [];
+  for (let i = 1; i < n; i++) {
+    const A = plots[i - 1],
+      B = plots[i],
+      kin = (a, b) => (a.work.links || []).includes(b.work.id);
+    if (!kin(A, B) && !kin(B, A)) continue;
+    const storey = 3 + (bridges.length % 2),
+      a = toWorld(A, 0, -1.6),
+      b = toWorld(B, 0, -1.6),
+      l = Math.hypot(b[0] - a[0], b[1] - a[1]),
+      d = [(b[0] - a[0]) / l, (b[1] - a[1]) / l],
+      own = (q, s) => [s * (d[0] * Math.cos(q.a) - d[1] * Math.sin(q.a)), s * (d[0] * Math.sin(q.a) + d[1] * Math.cos(q.a))],
+      ra = rimAt(lookOf(A.look), storey, own(A, 1)) - 0.25,
+      rb = rimAt(lookOf(B.look), storey, own(B, -1)) - 0.25;
+    bridges.push({ a: A, b: B, x: a[0] + d[0] * ra, z: a[1] + d[1] * ra, y: floorY(storey) + 0.06, turn: Math.atan2(-d[1], d[0]), len: l - ra - rb });
+  }
   return {
+    bridges,
     strip: net,
     plots,
+    shops,
     rooms,
     lanes,
-    cross,
+    cross: [-13.4, 13.4].filter((x) => Math.abs(x) < W / 2 - 4),
+    heart,
     x0,
     x1,
-    back: -40,
+    rear,
+    back: rear - 21,
     front: 10,
     depth: halls.length ? 12.9 : 7.4,
-    high: Math.max(6, ...plots.map((q) => q.top)),
+    high: Math.max(6, ...plots.map((q) => q.top), ...shops.map((q) => q.top)),
   };
 }
 
@@ -161,11 +278,12 @@ export function startStreet({
   const reduced = matchMedia("(prefers-reduced-motion: reduce)").matches,
     L = layout(works);
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: "high-performance" });
-  renderer.setPixelRatio(Math.min(devicePixelRatio, small ? 1.5 : 2));
+  renderer.setPixelRatio(Math.min(devicePixelRatio, small ? 1.25 : 2));
+  renderer.info.autoReset = false;
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = THREE.PCFShadowMap;
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
-  renderer.toneMappingExposure = 1.15;
+  renderer.toneMappingExposure = 1.3;
   renderer.outputColorSpace = THREE.SRGBColorSpace;
   const scene = new THREE.Scene();
   scene.fog = new THREE.Fog(0x1a2238, 140, 360);
@@ -181,17 +299,17 @@ export function startStreet({
   };
   scene.background = canvasTex(4, 512, (g) => {
     const gr = g.createLinearGradient(0, 0, 0, 512);
-    gr.addColorStop(0, "#0a0f1e");
-    gr.addColorStop(0.5, "#17203a");
-    gr.addColorStop(0.78, "#2a3354");
-    gr.addColorStop(1, "#3a3a5a");
+    gr.addColorStop(0, "#070b17");
+    gr.addColorStop(0.5, "#0f1730");
+    gr.addColorStop(0.8, "#182345");
+    gr.addColorStop(1, "#141b36");
     g.fillStyle = gr;
     g.fillRect(0, 0, 4, 512);
   });
 
   // ---------- materials: four for the whole block, plus one light material per plot ----------
   const gradientMap = (() => {
-    const d = new Uint8Array([108, 108, 108, 255, 158, 158, 158, 255, 210, 210, 210, 255, 255, 255, 255, 255]),
+    const d = new Uint8Array([74, 74, 74, 255, 132, 132, 132, 255, 198, 198, 198, 255, 255, 255, 255, 255]),
       t = new THREE.DataTexture(d, 4, 1, THREE.RGBAFormat);
     t.minFilter = t.magFilter = THREE.NearestFilter;
     t.needsUpdate = true;
@@ -202,13 +320,16 @@ export function startStreet({
       return m;
     },
     glowMat = () => line(new THREE.MeshBasicMaterial({ color: 0xffffff, vertexColors: true, toneMapped: false }), { visible: false });
-  const toon = () => new THREE.MeshToonMaterial({ color: 0xffffff, gradientMap, vertexColors: true });
+  const look = makeLook({ small }),
+    toon = () => look.solid(new THREE.MeshToonMaterial({ color: 0xffffff, gradientMap, vertexColors: true }));
   const MAT = {
     t: toon(),
     f: line(toon(), { thickness: 0.0015 }),
     n: line(toon(), { visible: false }),
     y: line(toon(), { thickness: 0.0015 }),
     g: glowMat(),
+    w: line(look.room(new THREE.MeshBasicMaterial({ color: 0xffffff, vertexColors: true, toneMapped: false })), { visible: false }), // the rooms behind the lit windows
+    v: line(look.solid(new THREE.MeshToonMaterial({ color: 0xffffff, gradientMap, vertexColors: true, transparent: true, opacity: 0.4, depthWrite: false }), true), { visible: false }), // netting
   }; // y: the ginkgos, which turn with the season
   let calls = 0,
     tris = 0;
@@ -220,11 +341,14 @@ export function startStreet({
       g.setAttribute("position", new THREE.BufferAttribute(new Float32Array(q.p), 3));
       g.setAttribute("normal", new THREE.BufferAttribute(new Float32Array(q.n), 3));
       g.setAttribute("color", new THREE.BufferAttribute(new Float32Array(q.c), 3));
+      g.setAttribute("aS", new THREE.BufferAttribute(new Float32Array(q.s), 4));
       const m = new THREE.Mesh(
           g,
           k === "p" ? power : k === "g" && parent.userData.own ? parent.userData.own : k === "g" && fixedGlow ? fixedGlow : MAT[k],
         ),
-        lit = k === "p" || k === "g";
+        lit = k === "p" || k === "g" || k === "w" || k === "v";
+      if (k === "v") m.renderOrder = 2;
+      if (lit && k !== "v" && !parent.userData.far) m.layers.enable(look.MIRROR); // the wet road shows it
       m.castShadow = !lit;
       m.receiveShadow = !lit;
       parent.add(m);
@@ -306,10 +430,11 @@ export function startStreet({
   };
 
   // ---------- one model on its plot ----------
-  function plant(work, x, z, dims) {
+  function plant(work, x, z, dims, a = 0) {
     const M = buildModel(work.model, work.state === "building" ? "dev" : "mnt", dims),
       root = new THREE.Group();
     root.position.set(x, 0, z);
+    root.rotation.y = a;
     scene.add(root);
     const power = glowMat(),
       parts = M.parts.map((q) => {
@@ -332,12 +457,13 @@ export function startStreet({
       root.add(g);
       return { ...q, g, made, a: -1, b: -1 };
     });
-    const halos = (M.halos || []).map(([a, b, c]) => halo(a, b, c, 0xdfeaff, 4.2, root)),
+    const halos = (M.halos || []).map(([a, b, c]) => halo(a, b, c, 0xffe2b8, 2.6, root)),
       auras = (M.aura || []).map(([a, b, c, col, size, k]) => ({ s: halo(a, b, c, col, size, root, 0), k }));
     return {
       work,
       x,
       z,
+      a,
       root,
       parts,
       movers,
@@ -354,13 +480,14 @@ export function startStreet({
       on: 0,
       busy: 0,
       auras,
+      hint: 0,
       dev: M.mode === "dev",
     };
   }
   const units = [];
   if (L.strip) units.push(plant(L.strip, 0, 0, { x0: L.x0, x1: L.x1, lanes: L.lanes, cross: L.cross }));
   for (const q of L.rooms) units.push(Object.assign(plant(q.work, q.x, 0, { w: q.w, kind: q.kind }), { hall: q }));
-  for (const q of L.plots) units.push(Object.assign(plant(q.work, q.x, q.z, { look: q.look, accent: q.color }), { plot: q }));
+  for (const q of L.plots) units.push(Object.assign(plant(q.work, q.x, q.z, { look: q.look, accent: q.color, yard: q.yard }, q.a), { plot: q }));
   const byId = new Map(units.map((u) => [u.work.id, u])),
     strip = L.strip ? byId.get(L.strip.id) : null;
   const raw = strip && strip.dev; // the whole block starts as bare ground when the platform itself is being built
@@ -408,8 +535,25 @@ export function startStreet({
   }
 
   // ---------- the ground everything stands on ----------
-  const base = [],
-    fixed = new Bag(),
+  // a level sheet with holes in it
+  const sheetOf = (w, c, rim, holes, y) => {
+    const V = (l) => l.map((q) => new THREE.Vector2(q[0], q[1])),
+      all = [...rim, ...holes.flat()];
+    for (const t of THREE.ShapeUtils.triangulateShape(V(rim), holes.map(V))) w.tri(c, ...t.map((i) => [all[i][0], y, all[i][1]]), [0, 1, 0]);
+  };
+  // the pit of a new building lies a little back on its plot
+  const inside = (q, x, z, e) => {
+    const c = Math.cos(q.a),
+      n = Math.sin(q.a),
+      u = (x - q.x) * c - (z - q.z) * n,
+      v = (x - q.x) * n + (z - q.z) * c;
+    return Math.abs(u) < e && Math.abs(v) < e;
+  };
+  const pit = (q) => {
+    const [x, z] = toWorld(q, 0, -1.3);
+    return { x, z };
+  };
+  const fixed = new Bag(),
     W = fixed.at(),
     road = new Bag(),
     R = road.at();
@@ -420,15 +564,24 @@ export function startStreet({
       H = L.rooms.length,
       holes = L.plots.filter((q) => q.work.state === "building");
     // everything above -2.6 leaves room for the basements that are still to be dug
-    const xs = [x0, ...holes.flatMap((q) => [q.x - 5.4, q.x + 5.4]), x1];
-    for (const [c, a, b] of [
+    const strips = [
+      ["n#7a6248", -0.02, -0.18],
       ["n#6e5238", -0.18, -1.6],
       ["n#604630", -1.6, -2.6],
-    ]) {
-      for (let i = 0; i < xs.length; i += 2) W.box(c, xs[i], xs[i + 1], b, a, -13, -4.8);
-      W.box(c, x0, x1, b, a, back, -13);
-      W.box(c, x0, x1, b, a, -4.8, 3.9);
+    ];
+    for (const [c, hi, lo] of strips) {
+      W.open(c, x0, x1, lo, hi, back, 3.9, "lrb");
+      for (const q of holes) {
+        const P = cornersOf({ ...q, ...pit(q) }, 5.4, 4.1);
+        P.forEach((a, i) => {
+          const b = P[(i + 1) % 4],
+            l = Math.hypot(P[(i + 2) % 4][0] - b[0], P[(i + 2) % 4][1] - b[1]),
+            n = [(P[(i + 2) % 4][0] - b[0]) / l, 0, (P[(i + 2) % 4][1] - b[1]) / l];
+          W.quad(c, [a[0], lo, a[1]], [b[0], lo, b[1]], [b[0], hi, b[1]], [a[0], hi, a[1]], n);
+        });
+      }
     }
+    sheetOf(W, "n#7a6248", [[x0, back], [x1, back], [x1, 3.9], [x0, 3.9]], holes.map((q) => cornersOf({ ...q, ...pit(q) }, 5.4, 4.1)), -0.02);
     W.box("n#604630", x0, x1, -3.4, -2.6, back, 3.9).box("n#543c28", x0, x1, B, -3.4, back, 3.9).box("n#543c28", x0, x1, B, T, 3.9, 5);
     // under the tunnel: earth and rock between the halls
     const { y0, y1, z0 } = HALL,
@@ -443,8 +596,8 @@ export function startStreet({
     earthFace(W, { x0, x1, back, floor, B, front, rooms: L.rooms });
     {
       const e = 0.45;
-      W.box("n#222734", x0 - e, x1 + e, floor - 0.6, floor, back - e, front + e).box(
-        "n#181c27",
+      W.box("n#4e3626", x0 - e, x1 + e, floor - 0.6, floor, back - e, front + e).box(
+        "n#121317",
         x0 - e * 2,
         x1 + e * 2,
         floor - 1.0,
@@ -452,7 +605,7 @@ export function startStreet({
         back - e * 2,
         front + e * 2,
       );
-      W.open("n#c39a5c", x0 - e - 0.02, x1 + e + 0.02, floor - 0.2, floor - 0.1, back - e, front + e + 0.02, "flr");
+      W.open("n#c9a45a", x0 - e - 0.02, x1 + e + 0.02, floor - 0.2, floor - 0.1, back - e, front + e + 0.02, "flr");
     }
     if (!strip) {
       const m = buildModel("network", "mnt", { x0, x1, lanes: L.lanes, cross: L.cross }),
@@ -482,8 +635,6 @@ export function startStreet({
           for (let u = p + 0.6; u < q - 1.6; u += 3.2) W.open(C.paint, u, u + 1.7, 0, 0.012, 4.55, 4.67, "t");
         }
     }
-    for (let i = 0; i < xs.length; i += 2) W.box("n#7a6248", xs[i], xs[i + 1], -0.18, -0.02, -13, -4.8);
-    W.box("n#7a6248", x0, x1, -0.18, -0.02, back, -13).box("n#7a6248", x0, x1, -0.18, -0.02, -4.8, 3.9);
     if (raw) {
       const q = rnd(12);
       for (let i = 0; i < 18; i++) {
@@ -496,7 +647,31 @@ export function startStreet({
     }
     R.box(C.asphalt, x0, x1, -0.02, 0, 0.6, 3.9).box(C.kerb, x0, x1, -0.02, 0.12, 0.4, 0.6).box(C.paint, x0, x1, 0, 0.012, 0.85, 0.95);
     for (let x = x0 + 1; x < x1 - 1; x += 3.2) R.box(C.paint, x, x + 1.7, 0, 0.012, 3.8, 3.9);
-    R.box(C.paving, x0, x1, -0.02, 0.1, -1.5, 0.4);
+    const { rear, heart } = L,
+      placesAll = [...L.plots, ...L.shops];
+    sheetOf(R, C.paving, [[x0, rear + 0.1], [x1, rear + 0.1], [x1, 0.4], [x0, 0.4]], placesAll.map((q) => cornersOf(q)), 0.1);
+    R.open(C.paving, x0, x1, -0.02, 0.1, rear, 0.4, "lr");
+    for (const q of placesAll) {
+      const P = cornersOf(q);
+      P.forEach((a, i) => {
+        const b = P[(i + 1) % 4],
+          m = P[(i + 2) % 4];
+        R.quad(C.kerb, [a[0], -0.02, a[1]], [b[0], -0.02, b[1]], [b[0], 0.1, b[1]], [a[0], 0.1, a[1]], [(m[0] - b[0]) / 12, 0, (m[1] - b[1]) / 12]);
+      });
+    }
+    // the square itself: rings of light and dark stone round the fountain, and spokes to the doors
+    for (const [r, k, c] of [
+      [heart.r + 0.35, 0.18, "n#b9b0a0"],
+      [heart.r + 3.6, 0.5, "n#b9b0a0"],
+      [heart.r + 4.3, 0.16, "n#aca392"],
+      [heart.r + 6.6, 0.3, "n#b9b0a0"],
+    ])
+      R.ring(c, heart.x, 0.106, heart.z, r, r + k, 72);
+    for (let i = 0; i < 24; i++) {
+      const a = (i / 24) * 6.2832 + 0.13,
+        P = (r, d) => [heart.x + Math.sin(a) * r + Math.cos(a) * d, 0.106, heart.z + Math.cos(a) * r - Math.sin(a) * d];
+      R.quad("n#aca392", P(heart.r + 4.5, -0.07), P(heart.r + 4.5, 0.07), P(heart.r + 6.6, 0.07), P(heart.r + 6.6, -0.07), [0, 1, 0]);
+    }
     for (let x = x0, k = 0; x < x1 - 0.2; x += 1.1, k++)
       for (const [j, a, b] of [
         [0, -1.48, -0.56],
@@ -514,74 +689,74 @@ export function startStreet({
           .box("t#1b1f29", px - 0.14, px + 0.14, 1.75, 2.5, pz + 0.02, pz + 0.2)
           .open(c, px - 0.08, px + 0.08, c === "p#5fe0a0" ? 1.84 : 2.24, c === "p#5fe0a0" ? 2.0 : 2.4, pz + 0.2, pz + 0.22, "f");
     }
-    for (let i = 0; i <= L.plots.length; i++) {
-      const x = (i - L.plots.length / 2) * PITCH;
-      if (Math.abs(x) < x1 - 0.7) {
-        R.box("t#5d5b57", x - 0.42, x + 0.42, 0.1, 0.32, -3.6, -2.76);
-        ginkgo(R, x, -3.18, 0.9, 0.3);
+    // ginkgos in a wide ring, with benches between them, open where the square meets the road
+    for (let i = 0; i < 14; i++) {
+      const a = (i / 14) * 6.2832 + 0.2244,
+        r = heart.r + 8.3,
+        x = heart.x + Math.sin(a) * r,
+        z = heart.z + Math.cos(a) * r * 0.86;
+      if (z > -3 || (Math.abs(x) < 4 && z > heart.z) || placesAll.some((q) => inside(q, x, z, 7))) continue;
+      const w = R.sub(x, 0, z, a);
+      if (i % 2) {
+        w.box("t#5d5b57", -0.62, 0.62, 0.1, 0.42, -0.62, 0.62);
+        ginkgo(w, 0, 0, 1.0, 0.4);
+        w.open("g#ffd9a0", -0.64, 0.64, 0.13, 0.17, -0.64, 0.64, "flrb");
+      } else {
+        w.box("t#a87848", -1, 1, 0.5, 0.58, -0.24, 0.24);
+        for (const u of [-0.8, 0.8]) w.box(C.dark, u - 0.05, u + 0.05, 0.1, 0.5, -0.18, 0.18);
       }
-    } // a ginkgo at the mouth of each lane
-    for (let i = 0; i <= L.plots.length; i++) {
-      const x = (i - L.plots.length / 2) * PITCH,
-        a = Math.max(x0, x - 0.72),
-        b = Math.min(x1, x + 0.72);
-      R.box(C.paving, a, b, -0.02, 0.1, -14, -1.5);
     }
-    const e = (L.plots.length * PITCH) / 2 + 0.7;
-    if (e < x1 - 0.1) for (const k of [-1, 1]) R.box(C.lawn, Math.min(k * e, k * x1), Math.max(k * e, k * x1), -0.02, 0.1, -14, -1.5);
-    for (const q of L.plots) if (q.work.state !== "building") R.box("n#9a9184", q.x - HALF, q.x + HALF, -0.02, 0, q.z - HALF, q.z + HALF);
+    // bare ground where a wing is going to stand, and small lights along the passages
+    for (const q of L.plots)
+      if (q.work.state === "building" && q.yard) {
+        const P = q.yard.map((p) => toWorld(q, p[0], p[1]));
+        for (let i = 1; i < P.length - 1; i++) R.tri("n#7a6248", [P[0][0], 0.115, P[0][1]], [P[i][0], 0.115, P[i][1]], [P[i + 1][0], 0.115, P[i + 1][1]], [0, 1, 0]);
+      }
+    const row = [...placesAll].sort((a, b) => a.x - b.x);
+    for (let i = 1; i < row.length; i++) {
+      const A = row[i - 1],
+        B = row[i],
+        p = toWorld(A, HALF, -3),
+        q = toWorld(B, -HALF, -3),
+        d = [-Math.sin(A.a) - Math.sin(B.a), -Math.cos(A.a) - Math.cos(B.a)],
+        l = Math.hypot(...d);
+      for (let k = 0; k < 7; k++) {
+        const x = (p[0] + q[0]) / 2 + (d[0] / l) * k * 2,
+          z = (p[1] + q[1]) / 2 + (d[1] / l) * k * 2;
+        if (z < rear + 0.6 || Math.abs(x) > x1 - 1) break;
+        R.box("g#ffd9a0", x - 0.12, x + 0.12, 0.1, 0.16, z - 0.12, z + 0.12);
+      }
+    }
+    for (const q of L.shops) R.sub(q.x, 0, q.z, q.a).box(C.paving, -HALF, HALF, -0.02, 0.1, -HALF, HALF);
+    for (const q of L.plots) if (q.work.state !== "building") R.sub(q.x, 0, q.z, q.a).box("n#9a9184", -HALF, HALF, -0.02, 0, -HALF, HALF);
     // the street behind, and the district that was there before: same stone, same cornice line, fewer lights
-    W.box(C.asphalt, x0, x1, -0.02, 0, -18.4, -14.4)
-      .box(C.paving, x0, x1, -0.02, 0.1, -14.4, -13.6)
-      .box(C.paving, x0, x1, -0.02, 0.1, back, -18.4);
-    for (let x = x0 + 1; x < x1 - 1; x += 2.4) W.box(C.paint, x, x + 1.2, 0, 0.012, -16.45, -16.35);
-    const q = rnd(41),
-      cornice = 9.2;
-    let x = x0 + 0.6,
-      i = 0;
-    while (x < x1 - 7) {
-      const w = Math.min(8.5 + q() * 4.5, x1 - 0.6 - x),
-        d = 9 + q() * 3,
-        tall = [24, 15, 31, 19, 38, 17, 27, 21][i % 8],
-        zf = -20 - q() * 0.8,
-        st = ["n#6f675b", "n#5e5a54", "n#655c50"][i % 3],
-        gl = ["n#24344e", "n#2c2b2e", "n#263850"][i % 3],
-        a = x + 1.1,
-        b = x + w - 1.1,
-        zt = zf - 1.4;
-      W.box(st, x, x + w, 0, cornice, zf - d, zf)
-        .box("n#857b6c", x - 0.1, x + w + 0.1, cornice, cornice + 0.25, zf - d, zf + 0.12)
-        .box(gl, a, b, cornice, tall, zt - 6.5, zt)
-        .box("n#3c4049", a + 0.8, b - 0.8, tall, tall + 1.1, zt - 5, zt - 1.6);
-      for (let u = x + 0.5; u < x + w - 0.6; u += 1.3)
-        for (let y = 1.2; y < cornice - 1; y += 1.7) {
-          const on = q() < 0.3;
-          W.open(on ? "g#8f7650" : "n#1f2a3c", u, u + 0.86, y, y + 1.05, zf, zf + 0.03, "f");
-        }
-      for (let y = cornice + 0.7; y < tall - 1; y += 1.7) {
-        let on = q() < 0.4;
-        for (let u = a + 0.25; u < b - 0.7; u += 1.05) {
-          if (q() < 0.3) on = q() < 0.35;
-          if (on) W.open(q() < 0.8 ? "g#7c6644" : "g#566579", u, u + 0.8, y, y + 0.95, zt, zt + 0.03, "f");
-        }
-        W.open("n#3a4860", a, b, y - 0.35, y - 0.25, zt, zt + 0.05, "ft");
-      }
-      W.box("g#ff3a22", b - 0.4, b - 0.2, tall + 1.1, tall + 1.3, zt - 1.8, zt - 1.6);
-      x += w + 1.2;
-      i++;
-    }
-    for (let u = x0 + 2; u < x1 - 1; u += 4.4) ginkgo(W, u, -19.2, 0.9, 0, "y#9c9c9c");
+    W.box(C.asphalt, x0, x1, -0.02, 0, rear - 4.8, rear - 0.8)
+      .box(C.paving, x0, x1, -0.02, 0.1, rear - 0.8, rear)
+      .box(C.paving, x0, x1, -0.02, 0.1, back, rear - 4.8);
+    for (let x = x0 + 1; x < x1 - 1; x += 2.4) W.box(C.paint, x, x + 1.2, 0, 0.012, rear - 2.85, rear - 2.75);
+    officesBehind(W, x0, x1, rear - 6.4);
+    for (let u = x0 + 2; u < x1 - 1; u += 4.4) ginkgo(W, u, rear - 5.6, 0.9, 0, "y#9c9c9c");
   }
-  const lampPts = [];
-  for (let i = 0; i <= L.plots.length; i++)
-    lampPts.push([Math.max(L.x0 + 0.8, Math.min(L.x1 - 0.8, (i - L.plots.length / 2) * PITCH)), -0.9]);
-  if (!L.plots.length) lampPts.push([-10, -0.9], [10, -0.9]);
+  // lamps along the road, and globes round the square
+  const lampPts = [-0.42, -0.2, 0.2, 0.42].map((k) => [k * (L.x1 - L.x0), -0.9]),
+    globes = [];
+  for (let i = 0; i < 7; i++) {
+    const a = Math.PI * (0.3 + (1.4 * i) / 6),
+      x = L.heart.x + Math.sin(a) * (L.heart.r + 6.1),
+      z = L.heart.z + Math.cos(a) * (L.heart.r + 6.1);
+    if (z < -2.4) globes.push([x, z]);
+  }
+  for (const [x, z] of globes)
+    R.cyl(C.dark, x, 0.1, z, 0.13, 0.3, 8)
+      .tube(C.dark, [x, 0.1, z], [x, 2.5, z], 0.06, 0.045, 6)
+      .ball("p#ffe6ba", x, 2.68, z, 0.22, 0.22, 0.22, 8, 6);
   for (const [x, z] of lampPts)
     R.tube(C.dark, [x, 0, z], [x, 3.6, z], 0.07, 0.05, 6)
       .bar(C.dark, [x, 3.6, z], [x, 3.7, z + 0.9], 0.07)
       .box("p#ffe2ae", x - 0.16, x + 0.16, 3.56, 3.66, z + 0.6, z + 1.1);
   {
     const g = new THREE.Group();
+    g.userData.far = true;
     meshes(fixed, g, MAT.g);
     scene.add(g);
   }
@@ -593,8 +768,9 @@ export function startStreet({
     const q = rnd(23),
       list = [];
     for (const [x, z] of lampPts)
-      list.push([x, z + 0.9, 2.6, 2.0, 0x7a5a30, 0.13], [x, 2.6, 0.55, 2.2, 0x6b4d28], [x, 2.4, 0.18, 1.8, 0x8a7350]);
-    for (let i = 0; i < (small ? 14 : 30); i++) {
+      list.push([x, z + 0.9, 2.2, 1.6, 0x4a3518, 0.13]);
+    for (const [x, z] of globes) list.push([x, z, 2.4, 2.4, 0x5a4020, 0.13]);
+    for (let i = 0; i < (small ? 6 : 0); i++) {
       const x = L.x0 + 2 + q() * (L.x1 - L.x0 - 4);
       list.push([x, 1.4 + q() * 1.8, 0.16 + q() * 0.22, 0.9 + q() * 1.2, [0x4a3a22, 0x1f3f4a, 0x4a2a1c, 0x2a3350][i % 4]]);
     }
@@ -652,7 +828,88 @@ export function startStreet({
   const frontG = new THREE.Group();
   meshes(front, frontG, roadPower);
   scene.add(frontG);
-  const lampHalos = lampPts.map(([x, z]) => halo(x, 3.5, z + 0.85, 0xffd29a, 3.2, roadG, 0.55));
+  for (const h of roadG.children) if (h.isMesh) h.userData.road = true;
+  const lampHalos = [
+    ...lampPts.map(([x, z]) => halo(x, 3.55, z + 0.85, 0xffc98a, 2.3, roadG, 0.5)),
+    ...globes.map(([x, z]) => halo(x, 2.68, z, 0xffd09a, 2.0, roadG, 0.5)),
+  ];
+  // the lines to the doors, let into the paving: each is lit while its service is up
+  L.lanes.forEach((q, i) => {
+    const b = new Bag(),
+      w = b.at(),
+      e = 0.07,
+      P = q.path;
+    const side = P.map((_, k) => {
+      const A = P[Math.max(0, k - 1)],
+        B = P[Math.min(P.length - 1, k + 1)],
+        l = Math.hypot(B[0] - A[0], B[1] - A[1]) || 1;
+      return [((B[1] - A[1]) / l) * e, (-(B[0] - A[0]) / l) * e];
+    });
+    for (let k = 0; k < P.length - 1; k++) {
+      const V = (j, d) => [P[j][0] + side[j][0] * d, 0.122, P[j][1] + side[j][1] * d];
+      w.quad("p" + q.color, V(k, -1), V(k, 1), V(k + 1, 1), V(k + 1, -1), [0, 1, 0]);
+    }
+    const g = new THREE.Group();
+    meshes(b, g, byId.get(L.plots[i].work.id).power);
+    roadG.add(g);
+  });
+  // shops on the places nobody has taken, and the fountain in the middle
+  const spans = L.bridges.map((q) => {
+    const bag = new Bag(),
+      g = new THREE.Group(),
+      power = glowMat();
+    bridge(bag.at(), q.len, q.a.color, q.b.color);
+    meshes(bag, g, power);
+    g.position.set(q.x, q.y, q.z);
+    g.rotation.y = q.turn;
+    scene.add(g);
+    return { g, power, a: byId.get(q.a.work.id), b: byId.get(q.b.work.id) };
+  });
+  for (const q of L.shops) {
+    const g = new THREE.Group(),
+      M = buildMall(q.kind, q.yard);
+    meshes(M.bag, g, roadPower);
+    for (const [x, y, z, c, size, o] of M.halos || []) lampHalos.push(Object.assign(halo(x, y, z, c, size, g, o), { k0: o }));
+    g.add(pool([[0, 4.6, 6.2, 2.6, 0x8a6638, 0.12]]));
+    g.position.set(q.x, 0, q.z);
+    g.rotation.y = q.a;
+    roadG.add(g);
+  }
+  const heartMat = glowMat(),
+    heartG = new THREE.Group();
+  heartG.userData.own = heartMat;
+  meshes(buildFountain(L.heart.r), heartG, roadPower);
+  heartG.position.set(L.heart.x, 0, L.heart.z);
+  roadG.add(heartG);
+  const heartPool = pool([[0, 0, L.heart.r * 1.9, L.heart.r * 1.9, 0xffffff, 0.13]]),
+    heartHalo = halo(0, 1.3, 0, 0xffffff, 7, heartG, 0.3);
+  heartG.add(heartPool);
+  const heartTint = new THREE.Color();
+  // water: a tall jet in the middle and a ring of small ones
+  const JETS = small ? 13 : 19,
+    DROPS = small ? 16 : 26,
+    jp = new Float32Array(JETS * DROPS * 3),
+    jg = new THREE.BufferGeometry(),
+    jm = line(new THREE.PointsMaterial({ map: haloTex, size: 0.62, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, toneMapped: false, opacity: 0.5 }), { visible: false });
+  jg.setAttribute("position", new THREE.BufferAttribute(jp, 3));
+  const jets = new THREE.Points(jg, jm);
+  jets.frustumCulled = false;
+  heartG.add(jets);
+  function moveWater() {
+    for (let j = 0; j < JETS; j++) {
+      const a = (j / (JETS - 1)) * 6.2832,
+        r = j ? L.heart.r * 0.74 : 0,
+        top = j ? 1.25 + 0.35 * Math.sin(t * 0.9 + a * 2) : 3.9,
+        inw = j ? 1.35 : 0;
+      for (let i = 0; i < DROPS; i++) {
+        const u = (i / DROPS + t * (j ? 0.55 : 0.42) + j * 0.37) % 1,
+          w = j ? 0 : 0.5 * u * u,
+          b = i * 2.4 + j;
+        jp.set([Math.sin(a) * (r - inw * u) + Math.sin(b) * w, 0.5 + 4 * top * u * (1 - u), Math.cos(a) * (r - inw * u) + Math.cos(b) * w], (j * DROPS + i) * 3);
+      }
+    }
+    jg.attributes.position.needsUpdate = true;
+  }
   // the light round each plot
   const edges = units.map((u) => {
     const b = new Bag(),
@@ -663,13 +920,13 @@ export function startStreet({
     } else if (u.hall) {
       const a = u.hall.w / 2,
         { y0, y1 } = HALL;
-      w.box(white, -a, a, y0 - 0.08, y0 + 0.06, 9.98, 10.1)
-        .box(white, -a, a, y1 - 0.06, y1 + 0.08, 9.98, 10.1)
-        .box(white, -a - 0.07, -a + 0.07, y0, y1, 9.98, 10.1)
-        .box(white, a - 0.07, a + 0.07, y0, y1, 9.98, 10.1);
+      w.box(white, -a, a, y0 - 0.05, y0 + 0.03, 9.98, 10.1)
+        .box(white, -a, a, y1 - 0.03, y1 + 0.05, 9.98, 10.1)
+        .box(white, -a - 0.04, -a + 0.04, y0, y1, 9.98, 10.1)
+        .box(white, a - 0.04, a + 0.04, y0, y1, 9.98, 10.1);
     } else {
       const e = 6.12,
-        t = 0.09;
+        t = 0.05;
       w.box(white, -e, e, 0.02, 0.16, e - t, e + t)
         .box(white, -e, e, 0.02, 0.16, -e - t, -e + t)
         .box(white, -e - t, -e + t, 0.02, 0.16, -e, e)
@@ -679,6 +936,7 @@ export function startStreet({
     g.userData.own = glowMat();
     meshes(b, g);
     g.position.set(u.x, 0, u.z);
+    g.rotation.y = u.a;
     scene.add(g);
     u.edge = g.userData.own;
     return g;
@@ -750,16 +1008,16 @@ export function startStreet({
       },
     };
     const run = [
-      ["car", -15.4, 1, 0],
-      ["taxi", -17.4, -1, 0],
+      ["car", L.rear - 1.8, 1, 0],
+      ["taxi", L.rear - 3.8, -1, 0],
       ["bus", 7.1, 1, 1],
       ["car", 5.4, 1, 1],
       ["taxi", 2.9, -1, 1],
       ["van", 1.75, -1, 1],
       ["car", 5.4, 1, 1],
-      ["car", -15.4, 1, 0],
+      ["car", L.rear - 1.8, 1, 0],
       ["car", 2.9, -1, 1],
-      ["van", -17.4, -1, 0],
+      ["van", L.rear - 3.8, -1, 0],
     ].slice(0, small ? 7 : 10);
     run.forEach(([kind, z, d, front], i) => {
       const b = new Bag(),
@@ -797,7 +1055,7 @@ export function startStreet({
   }
 
   // passers-by under umbrellas, all in two draws
-  const N = Math.min(small ? 14 : 32, Math.round((L.x1 - L.x0) / 2)),
+  const N = small ? 24 : 48,
     walk = [];
   {
     const q = rnd(12),
@@ -835,9 +1093,15 @@ export function startStreet({
     for (let i = 0; i < N; i++) {
       brolly.setColorAt(i, tone[i % 7]);
       const r = i % 5;
+      if (i % 3) {
+        // round the square, some close to the water, some past the doors; a few stand and look
+        const d = q() < 0.5 ? 1 : -1;
+        walk.push({ ring: L.heart.r + [1.9, 3.1, 5.2, 7.2][i % 4] + q() * 0.7, s: q() * 6.283, d, v: i % 7 === 1 ? 0 : 0.5 + q() * 0.45, ph: q() * 6 });
+        continue;
+      }
       walk.push({
         x: L.x0 + 1 + q() * (L.x1 - L.x0 - 2),
-        z: [-0.5, -0.05, 8.7, -0.3, -13.9][r] + (q() - 0.5) * 0.25,
+        z: [-0.5, -0.05, 8.7, -0.3, -0.2][r] + (q() - 0.5) * 0.25,
         d: q() < 0.5 ? 1 : -1,
         v: 0.55 + q() * 0.45,
         ph: q() * 6,
@@ -855,17 +1119,25 @@ export function startStreet({
   }
   function moveWalkers(dt, open) {
     walk.forEach((w, i) => {
-      w.x += w.d * w.v * dt;
-      if (w.x > L.x1 - 0.6) w.d = -1;
-      if (w.x < L.x0 + 0.6) w.d = 1;
-      const gone = w.front && shut && Math.abs(w.x) < 11.2 ? 0 : 1,
-        k =
-          open *
-          gone *
-          Math.min(1, (L.x1 - 0.6 - Math.abs(w.x)) * 1.5 + 0.02) *
-          (near && near.plot && w.z < 1 && w.z > -2 ? clamp((Math.abs(w.x - near.notice.x) - 1.1) / 0.8) : 1),
-        y = 0.1 + 0.05 * Math.abs(Math.sin(t * 6 * w.v + w.ph)),
-        m = [w.d * k, 0, 0, 0, 0, k, 0, 0, 0, 0, w.d * k, 0, w.x, k > 0.03 ? y : -300, w.z, 1];
+      let c = w.d,
+        n = 0,
+        k = open;
+      if (w.ring) {
+        w.s += ((w.d * w.v) / w.ring) * dt;
+        w.x = L.heart.x + Math.sin(w.s) * w.ring;
+        w.z = L.heart.z + Math.cos(w.s) * w.ring;
+        c = Math.cos(w.s) * w.d; // facing along the ring
+        n = -Math.sin(w.s) * w.d;
+        k *= clamp((-0.9 - w.z) * 1.5);
+      } else {
+        w.x += w.d * w.v * dt;
+        if (w.x > L.x1 - 0.6) w.d = -1;
+        if (w.x < L.x0 + 0.6) w.d = 1;
+        k *= (w.front && shut && Math.abs(w.x) < 11.2 ? 0 : 1) * Math.min(1, (L.x1 - 0.6 - Math.abs(w.x)) * 1.5 + 0.02);
+      }
+      if (near && !near.hall) k *= clamp((Math.hypot(w.x - near.notice.at[0], w.z - near.notice.at[2]) - 5) / 0.8); // nobody walks in front of the board being read
+      const y = 0.1 + 0.05 * Math.abs(Math.sin(t * 6 * w.v + w.ph)),
+        m = [c * k, 0, n * k, 0, 0, k, 0, 0, -n * k, 0, c * k, 0, w.x, k > 0.03 ? y : -300, w.z, 1];
       walk.body.instanceMatrix.array.set(m, i * 16);
       if (((i * 7) % 10) / 10 >= wet) m[13] = -300;
       walk.brolly.instanceMatrix.array.set(m, i * 16);
@@ -874,11 +1146,11 @@ export function startStreet({
   }
 
   // ---------- light, sky, rain: as in scene/tower.js ----------
-  const hemi = new THREE.HemisphereLight(0x8493c4, 0x2e2a34, 1.35);
+  const hemi = new THREE.HemisphereLight(0x8493c4, 0x1c1a24, 0.5);
   scene.add(hemi);
   const span = Math.max(L.x1 - L.x0, 40) * 0.72,
-    midZ = -8;
-  const moon = new THREE.DirectionalLight(0xa9bbff, 0.75);
+    midZ = L.rear / 2;
+  const moon = new THREE.DirectionalLight(0xb4c0e4, 0.6);
   moon.position.set(-34, 60, midZ + 44);
   moon.target.position.set(0, 0, midZ);
   scene.add(moon.target);
@@ -888,17 +1160,27 @@ export function startStreet({
   moon.shadow.bias = -0.0005;
   moon.shadow.normalBias = 0.04;
   scene.add(moon);
-  const fill = new THREE.DirectionalLight(0xffd9b0, 0.75);
+  const fill = new THREE.DirectionalLight(0xa9b8e8, 0.3);
   fill.position.set(24, 18, 46);
   scene.add(fill);
-  const rim = new THREE.DirectionalLight(0x9fb8ff, 0.7);
+  // the big work light: warm, from the front left, with real shadows; it stands over whatever is being worked on
+  const big = new THREE.SpotLight(0xffbf80, 0, 150, 0.6, 0.9, 0.6);
+  big.position.set(-20, 27, 31);
+  big.target.position.set(2, 2, -3);
+  big.castShadow = !small;
+  big.shadow.mapSize.set(2048, 2048);
+  big.shadow.bias = -0.0004;
+  big.shadow.normalBias = 0.05;
+  big.shadow.camera.near = 8;
+  scene.add(big, big.target);
+  const rim = new THREE.DirectionalLight(0x9fb8ff, 1.0);
   rim.position.set(-14, 34, -52);
   scene.add(rim);
   {
     const t = canvasTex(256, 256, (g, w) => {
         const gr = g.createRadialGradient(w / 2, w / 2, 0, w / 2, w / 2, w / 2);
-        gr.addColorStop(0, "rgba(74,86,126,0.7)");
-        gr.addColorStop(0.35, "rgba(44,54,86,0.42)");
+        gr.addColorStop(0, "rgba(52,62,96,0.55)");
+        gr.addColorStop(0.35, "rgba(32,40,68,0.32)");
         gr.addColorStop(1, "rgba(26,34,56,0)");
         g.fillStyle = gr;
         g.fillRect(0, 0, w, w);
@@ -924,7 +1206,7 @@ export function startStreet({
   const bokeh = [],
     br = rnd(77),
     tint = [0xffb870, 0xffd9a0, 0x8fb4ff, 0xff6a5a, 0xa8c8ff, 0xffe8c0];
-  for (let i = 0; i < 50; i++) {
+  for (let i = 0; i < 30; i++) {
     const a = Math.PI * (0.85 + br() * 1.3),
       d = 90 + br() * 80,
       m = new THREE.SpriteMaterial({
@@ -952,7 +1234,7 @@ export function startStreet({
     sx = (L.x1 - L.x0) / 2 + 4,
     place = (i, y) => {
       const x = (rr() * 2 - 1) * sx,
-        z = -16 + rr() * 32;
+        z = L.rear + rr() * (12 - L.rear);
       rp.set([x, y, z, x + 0.05, y - 0.45, z + 0.02], i * 6);
     };
   for (let i = 0; i < RAIN; i++) {
@@ -1090,7 +1372,7 @@ export function startStreet({
     blend(w, FOG, scene.fog.color);
     blend(w, SKY, hemi.color);
     blend(w, CROWN, MAT.y.color);
-    hemi.intensity = 1.35 + wi * 0.25;
+    hemi.intensity = 0.5 + wi * 0.2;
     rain.material.opacity = 0.16 * (su + sp * 0.35 + au * 0.25);
     wet = su + wi * 0.85 + sp * 0.4 + au * 0.35; // umbrellas: all of them in the summer rain, some in spring and autumn
     for (const [q, on, ...how] of [
@@ -1109,25 +1391,12 @@ export function startStreet({
   L.lanes.forEach((q, i) => {
     const from = q.from.length ? q.from : [{ x: L.x0 + 1, id: null }];
     for (const h of from) {
-      const P = [
-          [h.x, h.id ? HALL.y1 - 0.6 : q.y],
-          [h.x, q.y],
-          [q.x, q.y],
-          [q.x, 0.1],
-        ],
-        len = [Math.abs(P[1][1] - P[0][1]), Math.abs(q.x - h.x), 0.1 - q.y, 11.5];
-      routes.push({
-        P,
-        len,
-        sum: len.reduce((a, b) => a + b),
-        color: q.color,
-        from: h.id && byId.get(h.id),
-        to: byId.get(L.plots[i].work.id),
-        ph: routes.length * 0.37,
-      });
+      const P = [[h.x, h.id ? HALL.y1 - 0.6 : q.y, 10.2], [h.x, q.y, 10.2], [q.x, q.y, 10.2], [q.x, 0.25, 10.1], ...q.path.map(([x, z]) => [x, 0.25, z])],
+        len = P.slice(1).map((a, k) => Math.hypot(a[0] - P[k][0], a[1] - P[k][1], a[2] - P[k][2]));
+      routes.push({ P, len, sum: len.reduce((a, b) => a + b), color: q.color, from: h.id && byId.get(h.id), to: byId.get(L.plots[i].work.id), ph: routes.length * 0.37 });
     }
   });
-  const DOTS = 5,
+  const DOTS = 8,
     fp = new Float32Array(routes.length * DOTS * 3).fill(-200),
     fc = new Float32Array(routes.length * DOTS * 3),
     fg = new THREE.BufferGeometry();
@@ -1165,20 +1434,9 @@ export function startStreet({
         }
         let u = (t * 5.5 + (i / DOTS + r.ph) * r.sum) % r.sum,
           j = 0;
-        while (j < 3 && u > r.len[j]) {
-          u -= r.len[j];
-          j++;
-        }
-        if (j === 3) {
-          fp[o] = r.P[3][0];
-          fp[o + 1] = 0.25;
-          fp[o + 2] = 10 - u;
-        } else {
-          const f = u / (r.len[j] || 1);
-          fp[o] = r.P[j][0] + (r.P[j + 1][0] - r.P[j][0]) * f;
-          fp[o + 1] = r.P[j][1] + (r.P[j + 1][1] - r.P[j][1]) * f;
-          fp[o + 2] = 10.2;
-        }
+        while (j < r.len.length - 1 && u > r.len[j]) u -= r.len[j++];
+        const f = u / (r.len[j] || 1);
+        for (let c = 0; c < 3; c++) fp[o + c] = r.P[j][c] + (r.P[j + 1][c] - r.P[j][c]) * f;
       }
     });
     fg.attributes.position.needsUpdate = true;
@@ -1309,7 +1567,7 @@ export function startStreet({
     g.textAlign = "left";
     g.fillStyle = PAPER;
     font(500, 84);
-    g.fillText(notice, m, 118, room);
+    g.fillText(c.head || notice, m, 118, room);
     let px = 150;
     do {
       font(700, px);
@@ -1362,25 +1620,27 @@ export function startStreet({
     const face = board(tex, 0, y0 + BH / 2, 0.002, BW, g, BH / BW, false);
     // on the pavement by the hoarding; for the tunnel, by the barrier at the end of the hole
     const at = u.plot
-      ? [u.plot.x - 4.5, 0.1, -1.28]
+      ? ((v) => [v[0], 0.1, v[1]])(toWorld(u.plot, -4.5, 6.35))
       : u.hall
         ? [u.x - u.hall.w / 2 - 1.05, (HALL.y0 + HALL.y1) / 2 - BH / 2, L.front + 0.12]
         : u.dev
           ? [L.x0 + 2.2, 0.1, -0.6]
           : [-11.95, 0.1, 9.35];
     g.position.set(...at);
-    g.rotation.y = plate ? 0 : 0.12;
+    const face0 = plate ? 0 : u.plot ? u.plot.a : 0.12;
+    g.rotation.y = face0;
     g.visible = false;
     scene.add(g);
     u.notice = {
       g,
       face,
       tex,
-      x: at[0],
+      at,
+      turn: face0,
       lamp: g.userData.own,
       glow: halo(0, y1 + 0.02, -0.2, 0xffdca0, 1.5, g, 0), // behind the board, so that it never washes out the words
       dirty: true,
-      box: [at[0] - a, at[0] + a, at[1] + y0, at[1] + y1, at[2], at[2]],
+      box: [-a, a].flatMap((x) => [y0, y1].map((y) => [at[0] + x * Math.cos(face0), at[1] + y, at[2] - x * Math.sin(face0)])),
       s: 1,
     };
   }
@@ -1411,27 +1671,45 @@ export function startStreet({
     }
   }
 
-  // one warm work light, over the plot the camera is on
-  const lampL = new THREE.PointLight(0xffd9a8, 0, 30, 1.3);
-  scene.add(lampL);
+  // the lamps every surface knows about (look.js): one for each street lamp and one for each site or hall
+  const spots = [{ heart: 1 }, ...L.shops.map((shop) => ({ shop })), ...globes.filter((_, i) => i % 2 === 0).map((globe) => ({ globe })), ...lampPts.map((p) => ({ lamp: p })), ...units.map((u) => ({ u })), { x: L.x0 * 0.62 }, { x: L.x1 * 0.62 }].slice(0, LAMPS);
+  function moveLamps(on) {
+    look.lamps(spots.map(({ lamp, u, x, heart, shop, globe }) => {
+      if (heart) return [L.heart.x, 1.6, L.heart.z, 13, heartMat.color.getHex(), 1.5 * on];
+      if (globe) return [globe[0], 2.6, globe[1], 9, 0xffbe78, 1.5 * on];
+      if (shop) return [...((v) => [v[0], 2.4, v[1]])(toWorld(shop, 0, 4.8)), 10, 0xffa850, 2.0 * on];
+      if (lamp) return [lamp[0], 3.3, lamp[1] + 0.9, 8.5, 0xffbe78, 1.5 * on];
+      else if (!u) return [x, -2.7, 8.8, 13, 0xffd9ac, 0.55]; // the tunnel's own strip lights
+      else if (u === strip) return [0, -1.6, 9.2, 14, 0xffb870, 2.2 * u.busy + 0.25];
+      else if (u.hall) return [u.x, HALL.y1 - 0.9, 9.4, 11, 0xffe6c4, 0.3 + 0.6 * Math.max(u.busy, u.on)];
+      else {
+        const b = u.busy; // a site is lit from the ground up, an open building by its own shop windows
+        const v = toWorld(u.plot, -1.5 * b, 4.6 + 4.2 * b);
+        return [v[0], 1.7 + 3.6 * b, v[1], 8 + 11 * b, b > 0.5 ? 0xffb066 : 0xffa850, Math.max(3.4 * b, 1.6 * u.on)];
+      }
+    }), controls.target);
+  }
 
   // ---------- rendering ----------
-  const outline = new OutlineEffect(renderer, { defaultThickness: 0.0028, defaultColor: [0.045, 0.05, 0.1], defaultAlpha: 0.85 });
+  const outline = new OutlineEffect(renderer, { defaultThickness: 0.0021, defaultColor: [0.045, 0.05, 0.1], defaultAlpha: 0.85 });
   class ToonPass extends Pass {
     constructor() {
       super();
       this.needsSwap = false;
     }
     render(r, w, read) {
-      r.setRenderTarget(read);
+      r.setRenderTarget(ink);
       r.clear();
       r.render(scene, camera);
-      outline.renderOutline(scene, camera);
+      if (!small) outline.renderOutline(scene, camera); // too thin to see on a phone, and it draws everything a second time
+      look.finish(r, ink, read, camera);
     }
   }
-  const composer = new EffectComposer(renderer, new THREE.WebGLRenderTarget(1, 1, { samples: small ? 2 : 4, type: THREE.HalfFloatType }));
+  const ink = new THREE.WebGLRenderTarget(1, 1, { samples: small ? 2 : 4, type: THREE.HalfFloatType, depthTexture: new THREE.DepthTexture(1, 1, THREE.UnsignedIntType) });
+  const composer = new EffectComposer(renderer, new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType }));
   composer.addPass(new ToonPass());
-  const bloom = new UnrealBloomPass(new THREE.Vector2(1, 1), 0.42, 0.45, 0.95);
+  const bloom = new UnrealBloomPass(new THREE.Vector2(1, 1), 0.36, 0.55, 0.9);
+  if (small) bloom.setSize = (w, h) => UnrealBloomPass.prototype.setSize.call(bloom, w / 2, h / 2); // the glow is soft anyway
   composer.addPass(bloom);
   composer.addPass(new OutputPass());
   const controls = new OrbitControls(camera, canvas);
@@ -1445,12 +1723,15 @@ export function startStreet({
   controls.autoRotate = !reduced && !still;
   controls.autoRotateSpeed = 0.3;
   let idle;
+  let dragging = false;
   controls.addEventListener("start", () => {
+    dragging = true;
     turnTo = null;
     controls.autoRotate = false;
     clearTimeout(idle);
   });
   controls.addEventListener("end", () => {
+    dragging = false;
     clearTimeout(idle);
     idle = setTimeout(() => {
       controls.autoRotate = !reduced && !still;
@@ -1458,43 +1739,57 @@ export function startStreet({
   });
 
   // ---------- camera: the whole block, or one plot ----------
-  const HOME = new THREE.Vector3(0.3, 0.33, 1).normalize(),
-    READ = new THREE.Vector3(0.2, 0.24, 1).normalize(),
-    HOME_AZ = Math.atan2(HOME.x, HOME.z),
-    SWAY = 0.3;
-  controls.minAzimuthAngle = HOME_AZ - 1.25;
-  controls.maxAzimuthAngle = HOME_AZ + 1.25; // the backs of the houses stay out of sight
+  const HOME = new THREE.Vector3(),
+    dirOf = (az, pitch, out = new THREE.Vector3()) => out.set(Math.sin(az), Math.tan(pitch), Math.cos(az)).normalize(),
+    HOME_AZ = 0.13,
+    SWAY = 0.22;
+  let azMid = HOME_AZ;
+  controls.minAzimuthAngle = HOME_AZ - 1.3;
+  controls.maxAzimuthAngle = HOME_AZ + 1.3; // the backs of the houses stay out of sight
+  // where to stand: before the whole square, half turned to one building's front, or straight before a board
+  function viewOf(u) {
+    if (near && near === u) return dirOf(u.notice.turn + 0.12, 0.2);
+    if (u && u.plot) return dirOf(u.a * 0.62 + 0.1, 0.3);
+    if (u) return dirOf(0.28, 0.24);
+    return dirOf(HOME_AZ, camera.aspect < 1 ? 0.7 : 0.52);
+  }
   let focus = null,
     offset = [0, 0],
     shift = [0, 0],
     free = null,
     turnTo = null,
     fit;
-  // the box to keep in view, seen from HOME
+  // what to keep in view, and from where
   function fitFor(u) {
-    const n = near === u && u && u.notice.box;
-    const b = n
-      ? [n[0] - 0.6, n[1] + 0.6, n[2] - 0.5, n[3] + 0.4, n[4], n[5]]
-      : !u
-        ? [L.x0, L.x1, -L.depth - 0.9, L.high + 3.2, -9, L.front]
-        : u === strip
-          ? [-10, 10, -7, 4, 0, 10]
-          : u.hall
-            ? [u.x - u.hall.w / 2 - 0.6, u.x + u.hall.w / 2 + 0.6, HALL.y0 - 1.9, 0.5, 8, 10]
-            : [u.x - 6.3, u.x + 6.3, -2, u.top + 2.5, -7, 2];
+    const n = near === u && u && u.notice.box,
+      D = viewOf(u),
+      P = [],
+      box = (x0, x1, y0, y1, z0, z1) => {
+        for (const x of [x0, x1]) for (const y of [y0, y1]) for (const z of [z0, z1]) P.push([x, y, z]);
+      };
+    if (n) for (const v of n) P.push([v[0], v[1] - 0.5, v[2]], [v[0], v[1] + 0.4, v[2]]);
+    else if (!u) {
+      for (const q of [...L.plots, ...L.shops]) for (const [x, z] of cornersOf(q, 5)) P.push([x, 0, z], [x, q.top + 1, z]);
+      box(L.x0, L.x1, -L.depth - 0.6, 0, L.front, L.front);
+    } else if (u === strip) box(-10, 10, -7, 4, 0, 10);
+    else if (u.hall) box(u.x - u.hall.w / 2 - 0.6, u.x + u.hall.w / 2 + 0.6, HALL.y0 - 1.9, 0.5, 8, 10);
+    else
+      for (const [x, z] of [[-6.3, 6.5], [6.3, 6.5], [-5, -4], [5, -4]]) {
+        const v = toWorld(u.plot, x, z);
+        P.push([v[0], -0.6, v[1]], [v[0], u.top + 2, v[1]]);
+      }
     // corners in the camera's own axes; then the distance and the centre that make them just fit
     const tv = Math.tan((camera.fov * Math.PI) / 360),
       th = tv * camera.aspect,
       mx = 1 - Math.abs(offset[0]) * 2,
       my = 1 - Math.abs(offset[1]) * 2,
-      r = new THREE.Vector3(HOME.z, 0, -HOME.x).normalize(),
-      up = new THREE.Vector3().crossVectors(HOME, r),
-      pts = [];
-    for (let i = 0; i < 8; i++) {
-      const v = new THREE.Vector3(b[i & 1], b[2 + ((i >> 1) & 1)], b[4 + ((i >> 2) & 1)]);
-      pts.push([v.dot(r), v.dot(up), v.dot(HOME)]);
-    }
-    const f0 = n ? new THREE.Vector3((n[0] + n[1]) / 2, (n[2] + n[3]) / 2, n[4]).dot(HOME) : ((b[4] + b[5]) / 2) * HOME.z;
+      r = new THREE.Vector3(D.z, 0, -D.x).normalize(),
+      up = new THREE.Vector3().crossVectors(D, r),
+      pts = P.map((q) => {
+        const v = new THREE.Vector3(...q);
+        return [v.dot(r), v.dot(up), v.dot(D)];
+      }),
+      f0 = pts.reduce((a, q) => a + q[2], 0) / pts.length;
     let lo = 2,
       hi = 400,
       X = 0,
@@ -1519,8 +1814,8 @@ export function startStreet({
         Y = (v[0] + v[1]) / 2;
       } else lo = d;
     }
-    const c = new THREE.Vector3().addScaledVector(r, X).addScaledVector(up, Y).addScaledVector(HOME, f0);
-    return { c: [c.x, c.y, c.z], d: hi * (u ? 1.06 : 1.04) };
+    const c = new THREE.Vector3().addScaledVector(r, X).addScaledVector(up, Y).addScaledVector(D, f0);
+    return { c: [c.x, c.y, c.z], d: hi * (u ? 1.06 : 1.0), dir: D };
   }
   const aim = () => {
     const w = canvas.clientWidth,
@@ -1536,6 +1831,9 @@ export function startStreet({
     renderer.setSize(w, h, false);
     composer.setSize(w, h);
     bloom.setSize(w, h);
+    const k = renderer.getPixelRatio();
+    ink.setSize(Math.round(w * k), Math.round(h * k));
+    look.size(Math.round(w * k), Math.round(h * k));
     camera.aspect = w / h;
     camera.fov = w / h < 1 ? 40 : 30;
     aim();
@@ -1550,7 +1848,8 @@ export function startStreet({
     shift = [...offset];
     aim();
     controls.target.set(...fit.c);
-    camera.position.copy(controls.target).addScaledVector(HOME, fit.d);
+    camera.position.copy(controls.target).addScaledVector(HOME.copy(fit.dir || viewOf(focus)), fit.d);
+    azMid = Math.atan2(HOME.x, HOME.z);
     controls.update();
   };
   snapView();
@@ -1571,9 +1870,9 @@ export function startStreet({
         u.p += Math.sign(d) * Math.min(Math.abs(d), Math.max(dt * 0.9, Math.abs(d) * dt * 3));
       }
       pose(u);
-      const work = u.status === "run" || u.status === "late",
+      const work = u.status === "run" || u.status === "late" || u.status === "down",
         k = Math.min(1, dt * 2.5),
-        whole = u.dev ? u.p > 5.6 : u.p < 0.12 || u.p > 5.75;
+        whole = u.status !== "down" && (u.dev ? u.p > 5.6 : u.p < 0.12 || u.p > 5.75); // out of order: dark, whatever the building looks like
       u.busy += ((work ? 1 : 0) - u.busy) * k;
       if (whole && u.on < 0.02 && u.status === "done" && !u.told) {
         u.told = true;
@@ -1609,19 +1908,37 @@ export function startStreet({
         if (q.mat) q.mat.color.setScalar(Math.max(0, o.k) * (q.o.fade ? e : 1));
       }
       const h = u.halosOn ? u.halosOn(u.p) * (0.25 + 0.75 * u.busy) : 0;
-      for (const x of u.halos) x.material.opacity = 0.62 * h;
+      for (const x of u.halos) x.material.opacity = 0.42 * h;
       for (const a of u.auras) a.s.material.opacity = a.k * u.on;
       const pulse =
-        u.status === "late" ? 0.7 + 0.5 * Math.max(0, Math.sin(t * 3)) : u.status === "run" ? 0.85 + 0.12 * Math.sin(t * 1.4 + u.x) : 1;
-      u.edge.color.copy(lightCol[u.status]).multiplyScalar(pulse * (u.status === "wait" ? 0.85 : 1) * (1 + 2.2 * u.flash));
-      u.beacon.material.opacity = u.status === "late" ? 0.25 + 0.6 * Math.max(0, Math.sin(t * 3)) : 0;
+        u.status === "late" || u.status === "down" ? 0.7 + 0.5 * Math.max(0, Math.sin(t * 3)) : u.status === "run" ? 0.85 + 0.12 * Math.sin(t * 1.4 + u.x) : 1;
+      u.edge.color.copy(lightCol[u.status]).multiplyScalar(pulse * (u.status === "wait" ? 0.85 : 1) * (1 + 2.2 * u.flash) * (u.status === "done" ? 0.62 - 0.5 * calm : 0.62) * (1 + 1.5 * u.hint) + ((held === u || focus === u) ? 0.5 : 0));
+      u.hint = (held === u || focus === u) ? 1 : Math.max(0, u.hint - dt / 1.6);
+      u.beacon.material.opacity = u.status === "late" || u.status === "down" ? 0.25 + 0.6 * Math.max(0, Math.sin(t * 3)) : 0;
     }
     const rp0 = raw ? clamp((strip.p - 4.9) / 0.8) : 1;
     roadG.visible = rp0 > 0.01;
     roadG.scale.y = Math.max(0.02, ease(rp0));
     const lampOn = raw ? clamp((strip.p - 5.4) / 0.4) : 1;
     roadPower.color.setScalar(0.08 + 0.92 * lampOn);
-    for (const h of lampHalos) h.material.opacity = 0.5 * lampOn;
+    for (const h of lampHalos) h.material.opacity = (h.k0 ?? 0.5) * lampOn;
+    for (const q of spans) {
+      // open while both ends are; dark while one is being worked on; not there before both buildings stand
+      q.g.visible = (!q.a.dev || q.a.p > 4.7) && (!q.b.dev || q.b.p > 4.7);
+      q.power.color.setScalar(0.07 + 0.93 * Math.min(q.a.on, q.b.on));
+    }
+    moveWater();
+    {
+      // the water takes the colour of the worst thing going on: warm white when all is well
+      const bad = units.some((u) => u.status === "down" || u.status === "late"),
+        busy = units.some((u) => u.status === "run");
+      heartTint.set(bad ? 0xff4a34 : busy ? 0xffa53a : 0xffe2b4);
+      heartMat.color.lerp(heartTint, still ? 1 : Math.min(1, dt * 2));
+      jm.color.copy(heartMat.color);
+      heartPool.material.color.copy(heartMat.color).multiplyScalar(0.3 * lampOn);
+      heartHalo.material.color.copy(heartMat.color);
+      heartHalo.material.opacity = 0.3 * lampOn;
+    }
     shut = strip ? (strip.dev ? strip.p < 5.85 : strip.p > 0.05 && strip.p < 5.85) : false;
     for (const c of cars) {
       const turn = c.front && shut ? 1 : 0,
@@ -1693,7 +2010,91 @@ export function startStreet({
     moveNotices();
     for (const b of bokeh) b.m.opacity = b.base * (0.7 + 0.3 * Math.sin(t * b.sp + b.ph));
   }
+  // the first thing a line from the eye meets: a building, a shop, a hall or the tunnel
+  function pick(px, py) {
+    const o = camera.position,
+      d = new THREE.Vector3((px / canvas.clientWidth) * 2 - 1, 1 - (py / canvas.clientHeight) * 2, 0.5).unproject(camera).sub(o).normalize();
+    let best = null,
+      far = 1e9;
+    const test = (q, b, u) => {
+      const c = Math.cos(q.a || 0),
+        n = Math.sin(q.a || 0),
+        turn = (x, z) => [x * c - z * n, x * n + z * c],
+        [ox, oz] = turn(o.x - q.x, o.z - q.z),
+        [dx, dz] = turn(d.x, d.z);
+      let a = 0,
+        z = 1e9;
+      [[ox, dx], [o.y, d.y], [oz, dz]].forEach(([s0, v], i) => {
+        const k0 = (b[i * 2] - s0) / (v || 1e-9),
+          k1 = (b[i * 2 + 1] - s0) / (v || 1e-9);
+        a = Math.max(a, Math.min(k0, k1));
+        z = Math.min(z, Math.max(k0, k1));
+      });
+      if (a <= z && a < far) {
+        far = a;
+        best = { u, at: [o.x + d.x * a, o.y + d.y * a, o.z + d.z * a] };
+      }
+    };
+    const wing = (q, h, u) => {
+      // the low part behind: an upright block with the yard's outline
+      if (!q.yard) return;
+      const P = q.yard.map((p) => toWorld(q, p[0], p[1]));
+      let a = Math.max(0, (d.y < 0 ? h - o.y : -o.y) / (d.y || 1e-9)),
+        z = (d.y < 0 ? -o.y : h - o.y) / (d.y || 1e-9);
+      P.forEach((A, i) => {
+        const B = P[(i + 1) % P.length],
+          n = [-(B[1] - A[1]), B[0] - A[0]], // outwards
+          v = d.x * n[0] + d.z * n[1],
+          k = ((A[0] - o.x) * n[0] + (A[1] - o.z) * n[1]) / (v || 1e-9);
+        if (v < 0) a = Math.max(a, k);
+        else z = Math.min(z, k);
+      });
+      if (a <= z && a < far) {
+        far = a;
+        best = { u, at: [o.x + d.x * a, o.y + d.y * a, o.z + d.z * a] };
+      }
+    };
+    for (const u of units)
+      if (u.plot) {
+        test(u, [-5.4, 5.4, 0, u.top * (u.dev ? 0.5 : 1), -5, 3], u);
+        wing(u.plot, 9, u);
+      }
+      else if (u.hall) test({ x: u.x, z: 0 }, [-u.hall.w / 2, u.hall.w / 2, HALL.y0, HALL.y1, 9, 10], u);
+      else test({ x: 0, z: 0 }, [L.x0, L.x1, -5.7, -0.3, 9, 10], u);
+    for (const q of L.shops) {
+      test(q, [-5.4, 5.4, 0, q.top, -5, 3], null);
+      wing(q, 5.4, null);
+    }
+    return best;
+  }
+  let tick = 0,
+    held = null,
+    calm = 0;
+  // a device that cannot keep up gets a slightly softer picture instead of a jerky one
+  const FULL = renderer.getPixelRatio();
+  let slow = 0,
+    grade = 0,
+    warm = 0;
+  function pace(ms) {
+    if (still || ms > 400 || ++warm < 30) return;
+    slow += ((ms > (small ? 45 : 30) ? 1 : 0) - slow) * 0.03;
+    if (slow > 0.7 && grade < 3) {
+      grade++;
+      slow = 0;
+      warm = 0;
+      renderer.setPixelRatio(Math.max(0.75, FULL * [1, 0.8, 0.65, 0.5][grade]));
+      composer.setPixelRatio(renderer.getPixelRatio());
+      resize();
+    }
+  }
+  // on a phone the rain and the cars are drawn 30 times a second, which saves half of the battery; the camera moves at full speed
+  const moving = () => turnTo || dragging || Math.abs(fit.d - camera.position.distanceTo(controls.target)) > fit.d * 0.01;
   function frame(now) {
+    if (small && now - last < 28 && !moving()) {
+      if (alive) requestAnimationFrame(frame);
+      return;
+    }
+    pace(now - last);
     const dt = clamp((now - last) / 1000, 0, 0.05);
     last = now;
     if (running) {
@@ -1716,23 +2117,36 @@ export function startStreet({
         camera.position.copy(controls.target).addScaledVector(v3, m);
         if (v3.dot(turnTo) > 0.9999) turnTo = null;
       }
-      scene.fog.near = Math.max(42, fit.d * 1.1);
-      scene.fog.far = Math.max(130, fit.d * 3.2);
-      const u = focus || units.find((x) => x.status === "late" || x.status === "run");
+      const away = camera.position.distanceTo(controls.target);
+      scene.fog.near = Math.max(30, away);
+      scene.fog.far = Math.max(90, away * 2.1);
+      const u = focus || units.find((x) => x.status === "late" || x.status === "run" || x.status === "down");
       if (u) {
-        v3.set(u.x + 2, u === strip ? 4 : u.hall ? -7.5 : Math.min(14, u.top * 0.6), u === strip ? 8 : u.hall ? 13 : u.z + 11);
-        lampL.position.lerp(v3, k);
+        // it leans towards the site in question, but never leaves the street in the dark
+        v3.set(u.x * 0.45, 2, u.plot ? u.z * 0.7 : -3);
+        big.target.position.lerp(v3, k * 0.5);
       }
-      lampL.intensity += ((u ? 30 : 0) - lampL.intensity) * k;
+      big.intensity += ((u ? 20 : 6) - big.intensity) * k;
+      moveLamps(roadPower.color.r);
       if (controls.autoRotate) {
         const az = controls.getAzimuthalAngle();
-        if (az > HOME_AZ + SWAY) controls.autoRotateSpeed = Math.abs(controls.autoRotateSpeed);
-        if (az < HOME_AZ - SWAY) controls.autoRotateSpeed = -Math.abs(controls.autoRotateSpeed);
+        if (az > azMid + SWAY) controls.autoRotateSpeed = Math.abs(controls.autoRotateSpeed);
+        if (az < azMid - SWAY) controls.autoRotateSpeed = -Math.abs(controls.autoRotateSpeed);
       }
       const sway = controls.autoRotate;
       if (near || free) controls.autoRotate = false;
       controls.update();
       controls.autoRotate = sway;
+      // two shadow pictures, one a frame in turn; the mirror every other frame
+      tick++;
+      if (tick > 3 && big.castShadow) {
+        moon.shadow.autoUpdate = tick % 2 === 0;
+        big.shadow.autoUpdate = tick % 2 === 1;
+      }
+      if (small && tick > 3) moon.shadow.autoUpdate = tick % 5 === 0;
+      if (tick < 4 || tick % (small ? 4 : grade ? 3 : 2) === 0) look.reflect(renderer, scene, camera);
+      look.U.uMirrorOn.value = 1;
+      renderer.info.reset();
       composer.render();
       onFrame && onFrame();
     }
@@ -1742,9 +2156,14 @@ export function startStreet({
   requestAnimationFrame(frame);
   return {
     // p: 0..6 along the six steps; status: wait, run, late or done
-    set(id, p, status, snap) {
+    set(id, p, status, snap, content, head) {
       const u = byId.get(id);
       if (!u) return;
+      if (content !== undefined && u.notice && (content !== u.work.content || head !== u.work.head)) {
+        u.work.content = content;
+        u.work.head = head;
+        u.notice.dirty = true;
+      }
       u.want = clamp(p, 0, 6);
       u.status = status;
       if (near === u && status === "done") {
@@ -1753,8 +2172,8 @@ export function startStreet({
       }
       if (snap) {
         u.p = u.want;
-        u.busy = status === "run" || status === "late" ? 1 : 0;
-        u.on = (u.dev ? u.p > 5.6 : u.p < 0.12 || u.p > 5.75) ? 1 : 0;
+        u.busy = status === "run" || status === "late" || status === "down" ? 1 : 0;
+        u.on = status !== "down" && (u.dev ? u.p > 5.6 : u.p < 0.12 || u.p > 5.75) ? 1 : 0;
         u.told = null;
         u.flash = 0;
         pose(u);
@@ -1765,15 +2184,12 @@ export function startStreet({
       focus = byId.get(id) || null;
       near = board && focus && focus.notice && focus.status !== "done" ? focus : null;
       free = null;
-      turnTo = near ? READ : null;
       fit = fitFor(focus);
+      turnTo = fit.dir.clone();
+      azMid = Math.atan2(turnTo.x, turnTo.z);
       if (snap) {
         snapView();
-        if (near) {
-          camera.position.copy(controls.target).addScaledVector(READ, fit.d);
-          controls.update();
-          turnTo = null;
-        }
+        turnTo = null;
       }
     },
     // closer (by < 1) or further away, keeping what is under the point where it is; true while closer than the whole street
@@ -1783,12 +2199,13 @@ export function startStreet({
         .sub(camera.position)
         .normalize();
       const o = camera.position,
-        hit = (z) => {
-          const m = (z - o.z) / v3.z;
-          return m > 0 ? [o.x + v3.x * m, o.y + v3.y * m, z] : null;
+        hit = (k, at) => {
+          const m = (at - o.getComponent(k)) / v3.getComponent(k);
+          return m > 0 ? [o.x + v3.x * m, o.y + v3.y * m, o.z + v3.z * m] : null;
         };
-      let P = hit(-1.3);
-      if (!P || P[1] < -0.2) P = hit(L.front) || P || fit.c;
+      const under = pick(px, py);
+      let P = under ? under.at : hit(1, 0);
+      if (!P || P[2] > L.front) P = hit(2, L.front) || P || fit.c;
       const all = ((f, n) => {
           near = null;
           const a = fitFor(null);
@@ -1805,9 +2222,9 @@ export function startStreet({
         lim = [
           [L.x0, L.x1],
           [-L.depth, L.high],
-          [-14, L.front],
+          [L.rear, L.front],
         ];
-      free = fit = { d, c: fit.c.map((c, i) => clamp(P[i] + (c - P[i]) * m, ...lim[i])) };
+      free = fit = { d, dir: null, c: fit.c.map((c, i) => clamp(P[i] + (c - P[i]) * m, ...lim[i])) };
       near = null;
       turnTo = null;
       return true;
@@ -1818,21 +2235,19 @@ export function startStreet({
         far = 1e9;
       for (const u of signsUp) {
         if (u.status === "done") continue;
-        const b = u.notice.box;
         let x0 = 1e9,
           x1 = -1e9,
           y0 = 1e9,
           y1 = -1e9;
-        for (const x of [b[0], b[1]])
-          for (const y of [b[2], b[3]]) {
-            v3.set(x, y, b[4]).project(camera);
-            const X = ((v3.x + 1) / 2) * canvas.clientWidth,
-              Y = ((1 - v3.y) / 2) * canvas.clientHeight;
-            x0 = Math.min(x0, X);
-            x1 = Math.max(x1, X);
-            y0 = Math.min(y0, Y);
-            y1 = Math.max(y1, Y);
-          }
+        for (const c of u.notice.box) {
+          v3.set(...c).project(camera);
+          const X = ((v3.x + 1) / 2) * canvas.clientWidth,
+            Y = ((1 - v3.y) / 2) * canvas.clientHeight;
+          x0 = Math.min(x0, X);
+          x1 = Math.max(x1, X);
+          y0 = Math.min(y0, Y);
+          y1 = Math.max(y1, Y);
+        }
         const px0 = Math.max(4, (26 - (x1 - x0)) / 2),
           d = Math.hypot(px - (x0 + x1) / 2, py - (y0 + y1) / 2);
         if (px >= x0 - px0 && px <= x1 + px0 && py >= y0 - 4 && py <= y1 + 4 && d < far) {
@@ -1842,39 +2257,23 @@ export function startStreet({
       }
       return best;
     },
-    // which service is under a point of the canvas: the buildings from the front, then what is below the street
+    // which service is under a point of the canvas; a shop in front hides what is behind it
     at(px, py) {
-      let best = null,
-        size = 1e9;
-      for (const u of units)
-        for (const b of [
-          u.plot
-            ? [u.x - 5.2, u.x + 5.2, 0, u.top * (u.dev ? 0.5 : 1), u.z + 1, u.z + 2]
-            : u.hall
-              ? [u.x - u.hall.w / 2, u.x + u.hall.w / 2, HALL.y0, HALL.y1, 10, 10]
-              : [L.x0, L.x1, -5.7, -0.2, 10, 10],
-        ]) {
-          if (!b) continue;
-          let x0 = 1e9,
-            x1 = -1e9,
-            y0 = 1e9,
-            y1 = -1e9;
-          for (let i = 0; i < 8; i++) {
-            v3.set(b[i & 1], b[2 + ((i >> 1) & 1)], b[4 + ((i >> 2) & 1)]).project(camera);
-            const x = ((v3.x + 1) / 2) * canvas.clientWidth,
-              y = ((1 - v3.y) / 2) * canvas.clientHeight;
-            x0 = Math.min(x0, x);
-            x1 = Math.max(x1, x);
-            y0 = Math.min(y0, y);
-            y1 = Math.max(y1, y);
-          }
-          const a = (x1 - x0) * (y1 - y0);
-          if (px >= x0 && px <= x1 && py >= y0 && py <= y1 && a < size) {
-            size = a;
-            best = u.work.id;
-          }
-        }
-      return best;
+      const q = pick(px, py);
+      return q && q.u ? q.u.work.id : null;
+    },
+    // the light round one plot swells for a moment, in step with its icon on the page
+    hint(id) {
+      const u = byId.get(id);
+      if (u) u.hint = 1;
+    },
+    // the building under the pointer keeps its light up
+    hover(id) {
+      held = byId.get(id) || null;
+    },
+    // everything is in order: the green lights draw back
+    setCalm(on) {
+      calm = on ? 1 : 0;
     },
     setOffset(x, y) {
       offset = [x, y];

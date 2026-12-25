@@ -1,8 +1,8 @@
 {
   "name": "maintenance-diorama",
-  "version": "2.5.0",
+  "version": "3.0.0",
   "private": true,
-  "description": "A cinematic, config-driven maintenance page served from a Cloudflare Worker: a rainy-night toon diorama of an office tower that goes up as the maintenance window runs.",
+  "description": "A cinematic, config-driven maintenance and status page served from a Cloudflare Worker: a rainy-night toon diorama of an office tower that goes up as the window runs, or a square with one building for each service.",
   "scripts": {
     "configure": "node scripts/configure.mjs",
     "build": "node scripts/configure.mjs && esbuild dist/scene.entry.js --bundle --minify --format=esm --target=es2020 --outfile=dist/scene.bundle.txt --log-level=warning",

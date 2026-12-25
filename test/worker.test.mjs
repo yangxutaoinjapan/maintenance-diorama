@@ -7,7 +7,8 @@ import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 
 const example = JSON.parse(readFileSync(new URL("../maintenance.street.example.json", import.meta.url), "utf8"));
-const config = { ...example, services: [] };
+const { platform, ...plain } = example;
+const config = { ...plain, services: [] }; // most of it without the platform's own address
 registerHooks({
   resolve(spec, context, next) {
     if (/dist\/(config\.json|scene\.bundle\.txt)$/.test(spec)) return { url: `stub:${spec}`, shortCircuit: true, format: "module" };
@@ -35,7 +36,7 @@ test("works turn the page into the street", async () => {
 
 test("without works it is the tower, as before", () => withConfig({ works: undefined }, async () => {
   const html = await (await get()).text();
-  assert.ok(html.includes('id="tl-line"') && !html.includes('id="plan"'));
+  assert.ok(html.includes('id="tl-line"') && !html.includes('id="dock"'));
   assert.ok(!/\{\{[A-Z_]+\}\}/.test(html));
 }));
 
@@ -59,3 +60,117 @@ test("off means off", async () => {
   globalThis.fetch = async () => new Response("origin");
   try { assert.equal(await (await get("/", { MAINTENANCE: "off" })).text(), "origin"); } finally { globalThis.fetch = real; }
 });
+
+// ---------- the platform's own address ----------
+const { change, fromLocal } = await import("../src/admin.ts");
+const { runChecks, tally } = await import("../src/checks.ts");
+const { forget } = await import("../src/store.ts");
+const kvOf = (data = {}) => ({ data, writes: 0, async get(k) { return this.data[k] ? JSON.parse(this.data[k]) : null; }, async put(k, v) { this.writes++; this.data[k] = v; } });
+const status = (path = "/", env = {}, init = {}) => worker.fetch(new Request(`https://status.example.com${path}`, init), env);
+const own = (more, run) => withConfig({ platform, ...more }, async () => { forget(); await run(); forget(); });
+
+test("its own address is open while maintenance is off, and says that all is well", () => own({}, async () => {
+  const r = await status("/", { STATUS: kvOf() }, { headers: { "accept-language": "zh" } }), html = await r.text();
+  assert.equal(r.status, 200);
+  assert.ok(html.includes("一切正常") && html.includes("/__maintenance/page.json"));
+  assert.ok(!/\{\{[A-Z_]+\}\}/.test(html));
+  assert.equal((await status("/somewhere", {})).status, 302);
+  assert.equal((await status("/", {}, { method: "POST" })).status, 405);
+  const s = await status("/__maintenance/status.json?lang=zh", {}), body = await s.json();
+  assert.equal(s.headers.get("access-control-allow-origin"), "*");
+  assert.deepEqual([body.status, body.services.length, body.services[0].status, body.services[0].text], ["ok", 8, "ok", undefined]);
+}));
+
+test("a store that does not answer is not reported as fine", () => own({}, async () => {
+  const quiet = console.error; console.error = () => {};
+  try { assert.equal((await (await status("/__maintenance/status.json", { STATUS: { get: async () => { throw new Error("down"); } } })).json()).status, "unknown"); } finally { console.error = quiet; }
+}));
+
+test("three misses in a row, one answer, and nothing written in between", () => own({}, async () => {
+  const works = [{ id: "a", name: "A", check: "https://a.example/" }, { id: "b", name: "B" }], kv = kvOf(), t0 = Date.parse("2026-10-01T10:00:00Z");
+  let up = true;
+  const get = async () => { if (!up) throw new Error("no route"); return new Response("", { status: 200 }); }, minute = (m) => runChecks(works, kv, false, t0 + m * 60e3, get);
+  await minute(0); await minute(1);
+  assert.equal(kv.writes, 1);
+  up = false;
+  assert.equal((await minute(2)).services.a.down, null);
+  assert.equal((await minute(3)).services.a.down, null);
+  assert.equal((await minute(4)).services.a.down, t0 + 2 * 60e3);
+  await minute(5); await minute(6);
+  assert.equal(kv.writes, 4);
+  up = true;
+  const back = await minute(7);
+  assert.deepEqual([back.services.a.down, back.past], [null, [{ work: "a", text: "", from: t0 + 2 * 60e3, until: t0 + 7 * 60e3 }]]);
+  await minute(40);
+  assert.equal(kv.writes, 6); // a sign of life every half hour
+}));
+
+test("a miss is no news while the service is being worked on, or when the answer is our own page", () => {
+  const miss2 = { miss: 2, first: 1, down: null };
+  assert.equal(tally(miss2, false, true, 5).miss, 0);
+  assert.deepEqual(tally(miss2, null, false, 5), miss2);
+  assert.equal(tally(miss2, false, false, 5).down, 1);
+});
+
+test("announcements: what is accepted and what is not", () => {
+  const works = [{ id: "a" }, { id: "b" }], tz = "Asia/Tokyo", now = Date.parse("2026-10-01T00:00:00+09:00");
+  const add = (list, more) => change(list, { do: "add", kind: "plan", work: "a", text: " 换  证书 ", from: "2026-10-01T02:00", minutes: 60, ...more }, works, tz, now, "x1");
+  const [a] = add([], {});
+  assert.deepEqual(a, { id: "x1", work: "a", kind: "plan", text: "换 证书", from: "2026-09-30T17:00:00.000Z", until: "2026-09-30T18:00:00.000Z" });
+  assert.deepEqual([add([], { work: "z" }), add([], { text: "" }), add([], { text: "x".repeat(201) }), add([], { from: "soon" }), add([], { minutes: 1 }), add([], { from: "2026-09-30T20:00" })], ["work", "text", "text", "time", "long", "order"]);
+  assert.equal(add([a], { from: "2026-10-01T02:30" }), "overlap");
+  assert.equal(add([a], { from: "2026-10-01T03:00" }).length, 2);
+  assert.equal(change([a], { do: "done", id: "x1" }, works, tz, now, ""), "gone"); // not begun yet
+  assert.ok(change([a], { do: "done", id: "x1" }, works, tz, now + 3 * 3600e3, "")[0].done);
+  assert.equal(change([a], { do: "more", id: "x1" }, works, tz, now, "")[0].until, "2026-09-30T18:30:00.000Z");
+  assert.deepEqual(change([a], { do: "remove", id: "x1" }, works, tz, now, ""), []);
+  const f = add([], { kind: "fault", text: "坏了" });
+  assert.deepEqual([f[0].kind, add(f, { kind: "fault", text: "在修" }).map((x) => x.text)], ["fault", ["在修"]]);
+  assert.equal(fromLocal("2026-03-29T12:00", "Europe/Berlin"), Date.parse("2026-03-29T10:00:00Z")); // the day the clocks change
+  assert.equal(fromLocal("2026-02-31T12:00", tz), null);
+});
+
+// Cloudflare Access, played by a key of our own
+const pair = await crypto.subtle.generateKey({ name: "RSASSA-PKCS1-v1_5", modulusLength: 2048, publicExponent: new Uint8Array([1, 0, 1]), hash: "SHA-256" }, true, ["sign", "verify"]);
+const b64 = (x) => Buffer.from(typeof x === "string" ? x : new Uint8Array(x)).toString("base64url");
+const token = async (claims = {}, head = {}) => {
+  const body = `${b64(JSON.stringify({ alg: "RS256", kid: "k1", ...head }))}.${b64(JSON.stringify({ iss: "https://example.cloudflareaccess.com", aud: [platform.access.aud], exp: Date.now() / 1000 + 600, email: "ops@example.com", ...claims }))}`;
+  return `${body}.${b64(await crypto.subtle.sign("RSASSA-PKCS1-v1_5", pair.privateKey, new TextEncoder().encode(body)))}`;
+};
+const withKeys = async (run) => {
+  const real = globalThis.fetch, jwk = await crypto.subtle.exportKey("jwk", pair.publicKey), asked = [];
+  globalThis.fetch = async (u) => { asked.push(String(u)); return Response.json({ keys: [{ ...jwk, kid: "k1" }] }); };
+  try { await run(asked); } finally { globalThis.fetch = real; }
+};
+const post = (cmd, jwt, more = {}) => ({ method: "POST", body: JSON.stringify(cmd), headers: { "content-type": "application/json", origin: "https://status.example.com", "cf-access-jwt-assertion": jwt, ...more } });
+
+test("the admin page lets in only what Cloudflare Access has signed for it", () => own({}, () => withKeys(async (asked) => {
+  const env = { STATUS: kvOf() }, open = async (jwt) => (await status("/admin", env, { headers: jwt ? { "cf-access-jwt-assertion": jwt } : {} })).status;
+  assert.equal(await open(), 403);
+  const good = await token();
+  assert.equal(await open(good), 200);
+  assert.deepEqual(asked, ["https://example.cloudflareaccess.com/cdn-cgi/access/certs"]);
+  const [h, , s] = good.split("."), forged = `${h}.${b64(JSON.stringify({ iss: "https://example.cloudflareaccess.com", aud: [platform.access.aud], exp: Date.now() / 1000 + 600, email: "me@example.com" }))}.${s}`;
+  for (const bad of [forged, await token({ aud: ["another"] }), await token({ iss: "https://evil.cloudflareaccess.com" }), await token({ exp: Date.now() / 1000 - 5 }), await token({}, { alg: "none" }), await token({}, { kid: "k2" }), "a.b.c", "junk"]) assert.equal(await open(bad), 403);
+  assert.equal((await worker.fetch(new Request("https://example.com/admin", { headers: { "cf-access-jwt-assertion": good } }), { MAINTENANCE: "on", ...env })).status, 503); // only at its own address
+})));
+
+test("without Access in the config the admin page is shut, whatever the token says", () => own({ platform: { host: platform.host, kv: platform.kv } }, () => withKeys(async () => {
+  assert.equal((await status("/admin", { STATUS: kvOf() }, { headers: { "cf-access-jwt-assertion": await token() } })).status, 403);
+})));
+
+test("publishing: from the admin page to the page and the status API", () => own({}, () => withKeys(async () => {
+  const env = { STATUS: kvOf() }, jwt = await token(), add = { do: "add", kind: "fault", work: "login", text: "登录在抢修", rev: 0 };
+  assert.equal((await status("/admin", env, post(add, jwt, { origin: "https://evil.example" }))).status, 400);
+  assert.equal((await status("/admin", env, post(add, "junk"))).status, 403);
+  const r = await status("/admin", env, post(add, jwt)), { state } = await r.json();
+  assert.deepEqual([r.status, state.rev, state.list[0].text], [200, 1, "登录在抢修"]);
+  assert.equal((await status("/admin", env, post(add, jwt))).status, 409); // on top of a list it has not seen
+  assert.equal((await status("/admin", env, post({ ...add, rev: 1, work: "nope" }, jwt))).status, 422);
+  const api = await (await status("/__maintenance/status.json?lang=zh", env)).json(), login = api.services.find((x) => x.id === "login");
+  assert.deepEqual([api.status, login.status, login.text], ["down", "down", "登录在抢修"]);
+  assert.ok((await (await status("/", env, { headers: { "accept-language": "zh" } })).text()).includes("登录暂时用不了"));
+  assert.equal((await (await status("/__maintenance/page.json?lang=zh", env)).json()).works.find((w) => w.id === "login").fault, "登录在抢修");
+  assert.equal((await status("/admin", env, post({ do: "done", id: state.list[0].id, rev: 1 }, jwt))).status, 200);
+  assert.equal((await (await status("/__maintenance/status.json", env)).json()).status, "ok");
+})));

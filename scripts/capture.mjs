@@ -3,7 +3,7 @@
 //                                       one season per quarter (spring, summer, autumn, winter)
 //   frames/screenshot.png               the full page, part-way through the build
 // or, with CAPTURE_PAGE=street and a preview built from a config with works:
-//   frames/street-<name>.png            the whole street, a notice board up close, a phone
+//   frames/street-<name>.png            the whole square, a notice board up close, a phone
 // Run after `npm run build && npm run preview`. Needs Playwright and an installed
 // Chrome (the GitHub runner has one); .github/workflows/capture.yml runs it.
 // The GIF is put together from the frames afterwards (see the workflow).
@@ -58,7 +58,7 @@ if (process.env.CAPTURE_PAGE === "street") { // the street page (one building fo
     await tab.goto(`${base}?${query}`, { waitUntil: "load" });
   };
   await open("season=spring&still=1"); await look("whole");
-  await tab.click(".row.run .who >> nth=0"); await look("focus");
+  await tab.click(".dock .run button >> nth=0"); await look("focus");
   await tab.click("#read"); await look("board");
   await open("season=winter&still=1&progress=0.8"); await look("late");
   await open("season=autumn&still=1", 390, 844); await look("phone");

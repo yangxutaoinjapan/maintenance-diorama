@@ -37,6 +37,12 @@ export interface Service {
   path: string; // 24x24 SVG path
 }
 
+export interface Platform {
+  host: string; // e.g. "status.example.com"
+  kv?: string; // id of the KV namespace for announcements and checks
+  access?: { team: string; aud: string }; // Cloudflare Access in front of the admin page; without it nobody gets in
+}
+
 export interface Config {
   passHosts: string[];
   from?: string; // ISO start of the window; the tower is built from here to `until`
@@ -47,7 +53,8 @@ export interface Config {
   copy: Record<string, Copy>;
   notice: Notice;
   services: Service[];
-  works?: WorkConfig[]; // one entry for each service: the page becomes a street, one building each
+  works?: WorkConfig[]; // one entry for each service: the page becomes a square, one building each
+  platform?: Platform; // an address of its own for that page, open at all times
   scene?: {
     mode?: "clock" | "free"; // which mode a visitor starts in (default "clock")
     switch?: boolean; // show the visitor's mode switch (default true)

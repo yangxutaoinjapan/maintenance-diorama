@@ -10,6 +10,11 @@
   "timeZone": { "id": "Asia/Tokyo", "label": "JST" },
   "defaultLanguage": "en",
   "sites": [{ "hosts": ["example.com", "*.example.com"], "brand": "Example Cloud" }],
+  "platform": {
+    "host": "status.example.com",
+    "kv": "00000000000000000000000000000000",
+    "access": { "team": "example", "aud": "0000000000000000000000000000000000000000000000000000000000000000" }
+  },
   "works": [
     {
       "id": "network", "model": "network",
@@ -30,20 +35,20 @@
       "from": "2026-10-01T00:00:00+09:00", "until": "2026-10-01T01:30:00+09:00"
     },
     {
-      "id": "app",
+      "id": "app", "links": ["login"], "check": "https://example.com/healthz",
       "name": { "en": "App", "ja": "アプリ", "zh": "用户应用" },
       "content": { "en": "Releasing the new interface", "ja": "新しい画面を公開します", "zh": "上线新版界面" },
       "from": "2026-10-01T01:30:00+09:00", "until": "2026-10-01T04:40:00+09:00"
     },
     {
-      "id": "login", "uses": ["db"],
+      "id": "login", "uses": ["db"], "links": ["orders"], "check": "https://login.example.com/healthz",
       "name": { "en": "Sign-in", "ja": "ログイン", "zh": "登录" },
       "content": { "en": "New certificates and risk rules", "ja": "証明書と不正検知ルールを更新します", "zh": "更新证书和风控规则" },
       "from": "2026-10-01T00:15:00+09:00", "until": "2026-10-01T02:10:00+09:00",
       "done": "2026-10-01T01:40:00+09:00"
     },
     {
-      "id": "orders", "uses": ["db"],
+      "id": "orders", "uses": ["db"], "links": ["search"], "check": "https://api.example.com/orders/healthz",
       "name": { "en": "Orders", "ja": "注文と決済", "zh": "订单支付" },
       "content": { "en": "Moving to a new payment channel", "ja": "新しい決済経路に切り替えます", "zh": "切换到新的支付通道" },
       "from": "2026-10-01T00:40:00+09:00", "until": "2026-10-01T03:40:00+09:00",
@@ -57,7 +62,7 @@
       ]
     },
     {
-      "id": "search", "uses": ["compute"],
+      "id": "search", "uses": ["compute"], "check": "https://api.example.com/search/healthz",
       "name": { "en": "Search", "ja": "検索", "zh": "搜索推荐" },
       "content": { "en": "Rebuilding the index", "ja": "索引を作り直しています", "zh": "重建索引，更换排序模型" },
       "from": "2026-10-01T00:10:00+09:00", "until": "2026-10-01T02:50:00+09:00"

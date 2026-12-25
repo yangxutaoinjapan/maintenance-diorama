@@ -15,7 +15,7 @@ export const C = {
   glass: "t#3c5674",
   pane: "f#6f97bd",
   steel: "f#97a1ae",
-  primer: "f#b4604a",
+  primer: "f#94604c",
   rust: "t#7d5140",
   ply: "t#b98f55",
   wood: "t#a87848",
@@ -327,7 +327,7 @@ export class Model {
           const f = (i + 0.5) / n,
             q = w.sub(x0 + (x1 - x0) * f, 0, z0 + (z1 - z0) * f, ry);
           q.box(C.white, -l, l, 0.05, 1.05, -0.035, 0.035)
-            .open("n" + this.accent, -l, l, 0.72, 0.9, -0.045, 0.045, "fb")
+            .open("n" + this.accent, -l, l, 0.8, 0.86, -0.045, 0.045, "fb")
             .open("n#2b3a55", -l, l, 0.05, 0.14, -0.045, 0.045, "fb");
         }
       };

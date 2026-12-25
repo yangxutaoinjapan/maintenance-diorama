@@ -1,9 +1,12 @@
 // Three kinds of thing, all of them things that really stand together in a business district:
-//   building  a service people use. Same street wall for all, its own stone, tower and roof above it.
+//   building  a service people use: an office building of its own shape, see offices.js
 //   room      a machine hall under the street: databases, compute, storage
 //   network   the cable tunnel that joins the halls to the buildings
 // Each has two sequences of six steps: dev (from an empty lot) and mnt (refitted, then opened again).
 import { Model, C, ON, OFF, io, oi, gone, tree, ginkgo, rnd, S } from "./kit.js";
+import { G, FH, floorY, lookOf, topOf, sides, boundsOf, frontAt, storey, windows, bones, crown, entrance, forecourt, withYard, wingRoof } from "./offices.js";
+import { roofKit } from "./plaza.js";
+export { topOf };
 
 const PI = Math.PI,
   lin = (a, b, p) => Math.max(0, Math.min(1, (p - a) / (b - a)));
@@ -23,323 +26,15 @@ const visitors = (M, list, when = UP) =>
   );
 
 // ---------- buildings ----------
-export const G = 2.9,
-  FH = 1.6,
-  BASE = 5; // ground floor, storey, storeys of the shared street wall
-export const floorY = (i) => 0.1 + (i ? G + (i - 1) * FH : 0);
-const wall = [-5, 5, -5, 2.2];
-// storeys, stone of the street wall, skin and plan of the tower, roof
-export const LOOKS = [
-  {
-    n: 19,
-    base: "lime",
-    skin: "glass",
-    vol: (i) => (i < 13 ? [-3.9, 3.9, -4.4, 1.0] : i < 16 ? [-3.3, 3.3, -4.1, 0.6] : [-2.6, 2.6, -3.8, 0.2]),
-    crown: "spire",
-  },
-  { n: 11, base: "brick", skin: "stone", vol: () => [-4.1, 3.6, -4.4, 0.9], crown: "copper" },
-  { n: 15, base: "white", skin: "band", vol: (i) => (i < 10 ? [-4.3, 4.3, -4.4, 1.0] : [-4.3, 1.5, -4.4, 1.0]), crown: "portal" },
-  { n: 13, base: "sand", skin: "green", vol: (i) => [-4.2, i < 8 ? 4.2 : i < 11 ? 2.4 : 0.7, -4.4, 0.9], crown: "garden" },
-  { n: 16, base: "granite", skin: "bronze", vol: () => [-3.6, 3.6, -4.4, 0.8], crown: "fins" },
-  { n: 9, base: "lime", skin: "band", vol: () => [-4.3, 4.3, -4.4, 0.6], crown: "vault" },
-  { n: 12, base: "brick", skin: "bronze", vol: () => [-2.8, 4.2, -4.4, 0.9], crown: "lantern" },
-];
-export const lookOf = (i) => LOOKS[i % LOOKS.length];
-export const topOf = (i) => floorY(lookOf(i).n) + (lookOf(i).crown === "spire" ? 5.6 : 3);
-const PANE = "f#2b4160";
-const SKIN = {
-  lime: { body: PANE, pier: "f#c4b8a2", pw: 0.36, out: 0.18, bay: 1.25, sp: "f#aca08c", sh: 0.34 },
-  brick: { body: PANE, pier: "f#9c5a45", pw: 0.44, out: 0.16, bay: 1.25, sp: "f#d0c2a8", sh: 0.26 },
-  white: { body: PANE, pier: "f#d6d2c8", pw: 0.28, out: 0.2, bay: 1.0, sp: "f#bcb8ae", sh: 0.3 },
-  sand: { body: PANE, pier: "f#c9a578", pw: 0.34, out: 0.16, bay: 1.42, sp: "f#b08d64", sh: 0.34 },
-  granite: { body: PANE, pier: "f#6f727c", pw: 0.4, out: 0.2, bay: 1.11, sp: "f#8b6a4c", sh: 0.3 },
-  glass: { body: "f#34507a", pier: "f#cbd3dd", pw: 0.07, out: 0.14, bay: 0.98, sp: "f#22304a", sh: 0.28 },
-  stone: { body: PANE, pier: "f#b9a68c", pw: 0.42, out: 0.14, bay: 1.28, sp: "f#a08d74", sh: 0.42 },
-  band: { body: "f#2f4661", pier: "f#59606c", pw: 0.05, out: 0.03, bay: 1.24, sp: "f#e2ddd0", sh: 0.62 },
-  green: { body: "f#2c5560", pier: "f#c9a578", pw: 0.08, out: 0.12, bay: 1.06, sp: "f#4b7a58", sh: 0.36 },
-  bronze: { body: "f#3b3a40", pier: "f#b08050", pw: 0.13, out: 0.24, bay: 0.9, sp: "f#241f1e", sh: 0.26 },
-};
-const WORN = { body: "f#3c4552", pier: "f#77746d", sp: "f#5d5b57" }; // before the refit: blind panes, grey joints
-const F1 = { o: "f", a: "l", b: "r", t: "t", d: "d" },
-  F2 = { o: "r", a: "b", b: "f", t: "t", d: "d" },
-  F3 = { o: "l", a: "b", b: "f", t: "t", d: "d" },
-  turn = (m, keep) => [...keep].map((k) => m[k]).join("");
-// front and both sides; put(u0, u1, y0, y1, out0, out1, keep): o outside, a and b the two ends, t top, d underside
-const faces = ([x0, x1, z0, z1]) => [
-  [x0, x1, (w, c, a, b, y0, y1, o0, o1, keep = "oabt") => w.open(c, a, b, y0, y1, z1 + o0, z1 + o1, turn(F1, keep))],
-  [z0, z1, (w, c, a, b, y0, y1, o0, o1, keep = "oabt") => w.open(c, x1 + o0, x1 + o1, y0, y1, a, b, turn(F2, keep))],
-  [z0, z1, (w, c, a, b, y0, y1, o0, o1, keep = "oabt") => w.open(c, x0 - o1, x0 - o0, y0, y1, a, b, turn(F3, keep))],
-];
-const bays = (k, a, b) => {
-  const n = Math.max(2, Math.round((b - a) / k.bay));
-  return [n, (b - a) / n];
-};
-const SHOP = [
-  [-4.86, -2.5],
-  [2.5, 4.86],
-];
-function storey(w, v, i, skin, worn, cap) {
-  // one storey of finished wall
-  const k = { ...SKIN[skin], ...(worn ? WORN : {}) },
-    y = floorY(i),
-    h = i ? FH : G,
-    [x0, x1, z0, z1] = v;
-  w.open(k.body, x0 + 0.02, x1 - 0.02, y + 0.02, y + h, z0, z1 - 0.02, cap ? "flrbt" : "flrb");
-  if (cap) w.open("f#9a948a", x0 - 0.05, x1 + 0.05, y + h, y + h + 0.1, z0, z1 + 0.05, "flrt");
-  faces(v).forEach(([a, b, put], f) => {
-    const [n, s] = bays(k, a, b);
-    if (!i && !f) {
-      // ground floor, front: a lobby between two shops
-      for (const x of [-5, -2.5, 2.5, 5]) put(w, k.pier, Math.max(-5.02, x - 0.24), Math.min(5.02, x + 0.24), y, y + h, 0, 0.26);
-      put(w, k.sp, a - 0.02, b + 0.02, y + h - 0.42, y + h, 0, 0.3, "otd");
-      for (const [c, d] of SHOP) {
-        put(w, "f#5b4636", c, d, y, y + 0.42, 0, 0.1, "ot");
-        put(w, "f#2a2f3a", (c + d) / 2 - 0.03, (c + d) / 2 + 0.03, y + 0.42, y + 2.0, 0, 0.06, "oab");
-      }
-      for (const x of [-1.5, -0.5, 0.5, 1.5]) put(w, "f#8d765c", x - 0.04, x + 0.04, y, y + 2.45, 0, 0.08, "oab");
-      return;
-    }
-    put(w, k.sp, a - 0.02, b + 0.02, y + h - k.sh, y + h, 0, k.out * 0.7, "ot");
-    for (let j = 0; j <= n; j++) {
-      const u = a + j * s;
-      put(w, k.pier, Math.max(a - 0.02, u - k.pw / 2), Math.min(b + 0.02, u + k.pw / 2), y, y + h, 0, k.out, "oab");
-    }
-    if (skin === "stone" || skin === "white") put(w, k.sp, a, b, y + 0.02, y + 0.14, 0, 0.1, "ot"); // sills
-  });
-}
-function windows(w, v, i, skin, q) {
-  // the lit rooms, in runs, as whole teams work late; here and there somebody at the glass
-  const k = SKIN[skin],
-    y = floorY(i),
-    h = i ? FH : G;
-  faces(v).forEach(([a, b, put], f) => {
-    if (!i && !f) {
-      // the lobby glows, the shops show what they sell
-      for (let j = 0; j < 4; j++) put(w, "g#f2c98c", -2.2 + j * 1.1 + 0.05, -1.1 + j * 1.1 - 0.05, y + 0.06, y + 2.4, 0, 0.03, "o");
-      put(w, "g#a86f3a", -1.0, 1.0, y + 0.06, y + 0.55, 0.03, 0.05, "o");
-      put(w, "g#fff3da", -2.1, 2.1, y + 2.1, y + 2.2, 0.03, 0.05, "o");
-      SHOP.forEach(([c, d], n) => {
-        put(w, n ? "g#ffd9a0" : "g#ffe9c4", c + 0.12, d - 0.12, y + 0.46, y + 2.02, 0, 0.03, "o");
-        for (let j = 0; j < 5; j++) {
-          const u = c + 0.3 + j * 0.4,
-            t = 0.3 + q() * 0.5;
-          put(
-            w,
-            ["g#c8553d", "g#7a4a2c", "g#5f8f5a", "g#d9a441", "g#8a6fa8"][(j + n * 2) % 5],
-            u,
-            u + 0.26,
-            y + 0.5,
-            y + 0.5 + t,
-            0.03,
-            0.05,
-            "o",
-          );
-        }
-        put(w, "g#b98a55", c + 0.15, d - 0.15, y + 1.42, y + 1.47, 0.03, 0.05, "o");
-        for (let j = 0; j < 4; j++) put(w, "g#fffbe9", c + 0.4 + j * 0.5, c + 0.52 + j * 0.5, y + 1.72, y + 1.84, 0.03, 0.05, "o");
-      });
-      return;
-    }
-    const [n, s] = bays(k, a, b),
-      share = skin === "glass" || skin === "green" ? 0.42 : 0.52;
-    let on = q() < share,
-      warm = q() < 0.85;
-    for (let j = 0; j < n; j++) {
-      if (q() < 0.28) {
-        on = q() < share;
-        warm = q() < 0.85;
-      }
-      const m = q(),
-        c = a + j * s + k.pw / 2 + 0.03,
-        d = a + (j + 1) * s - k.pw / 2 - 0.03;
-      if (!on && i) continue;
-      put(w, !i ? "g#ffd9a0" : warm ? (m < 0.5 ? "g#efc78a" : "g#cfa56c") : "g#a9bfdc", c, d, y + 0.12, y + h - k.sh - 0.06, 0, 0.025, "o");
-      if (i && m > 0.86) {
-        const u = (c + d) / 2;
-        put(w, "g#5b4630", u - 0.13, u + 0.13, y + 0.12, y + 0.56, 0.025, 0.04, "o");
-        put(w, "g#5b4630", u - 0.075, u + 0.075, y + 0.58, y + 0.75, 0.025, 0.04, "o");
-      } // somebody working late
-      else if (i && m < 0.12) put(w, "g#8a6238", c, d, y + 0.12, y + 0.34, 0.025, 0.04, "o"); // a row of desks
-    }
-  });
-}
-function bones(w, v, i) {
-  // slab, columns, core and the work lamps of an open storey
-  const y = floorY(i),
-    h = i ? FH : G,
-    [x0, x1, z0, z1] = v,
-    nx = Math.max(2, Math.round((x1 - x0) / 2.4));
-  w.open("f#a7adb5", x0 + 0.04, x1 - 0.04, y - 0.14, y + 0.04, z0 + 0.04, z1 - 0.06, "flrt").open(
-    "t#8d939b",
-    x0 + 1.4,
-    x1 - 1.4,
-    y,
-    y + h,
-    z0 + 0.8,
-    z0 + 2.6,
-    "flr",
-  );
-  for (let j = 0; j <= nx; j++)
-    for (const z of [z0 + 0.15, z1 - 0.18]) {
-      const x = x0 + 0.15 + ((x1 - x0 - 0.3) * j) / nx;
-      w.open(C.primer, x - 0.09, x + 0.09, y, y + h, z - 0.09, z + 0.09, "flr");
-    }
-  w.open(C.primer, x0 + 0.1, x1 - 0.1, y + h - 0.3, y + h - 0.14, z1 - 0.24, z1 - 0.12, "ft").open(
-    "g#ffe2ae",
-    x0 + 0.5,
-    x1 - 0.5,
-    y + h - 0.36,
-    y + h - 0.3,
-    z1 - 0.9,
-    z1 - 0.82,
-    "fd",
-  );
-  if (i % 3 === 1) w.box(C.ply, x0 + 0.6, x0 + 1.4, y + 0.04, y + 0.4, z1 - 1.2, z1 - 0.6);
-}
-function crown(w, look, v, accent) {
-  const y = floorY(look.n),
-    [x0, x1, z0, z1] = v,
-    cx = (x0 + x1) / 2,
-    cz = (z0 + z1) / 2,
-    W = x1 - x0;
-  w.box("f#59606c", x0 - 0.06, x1 + 0.06, y, y + 0.16, z0, z1 + 0.06);
-  const plant = (a, b, h = 1.0) => {
-    w.box("t#6a7280", a, b, y + 0.16, y + 0.16 + h, z0 + 0.5, z0 + 2.2);
-    for (let x = a + 0.2; x < b - 0.5; x += 0.8)
-      w.tube("f#4d5561", [x + 0.25, y + 0.16 + h, z0 + 1.3], [x + 0.25, y + 0.34 + h, z0 + 1.3], 0.26, 0.26, 8);
-  };
-  const lantern = (h, inset, glow = "p#8f7044") => {
-    for (const [a, b, put] of faces([x0 + inset, x1 - inset, z0 + 0.2, z1 - inset])) {
-      put(w, glow, a, b, y + 0.16, y + h, -0.08, 0, "o");
-      const n = Math.round((b - a) / 0.5);
-      for (let j = 0; j <= n; j++)
-        put(w, "f#cbbd9f", a + ((b - a) * j) / n - 0.035, a + ((b - a) * j) / n + 0.035, y + 0.16, y + h, 0, 0.12, "oab");
-    }
-    w.box("f#cbbd9f", x0 + inset - 0.1, x1 - inset + 0.1, y + h, y + h + 0.14, z0 + 0.1, z1 - inset + 0.1);
-  };
-  if (look.crown === "spire") {
-    lantern(1.9, 0.35, "p#2f4a6c");
-    w.cyl("f#cbd3dd", cx, y + 2.04, cz, 0.34, 0.5, 8, 0.2)
-      .tube("f#e6ebf0", [cx, y + 2.1, cz], [cx, y + 5.4, cz], 0.12, 0.03, 6)
-      .box("g#ff3a22", cx - 0.09, cx + 0.09, y + 5.3, y + 5.5, cz - 0.09, cz + 0.09);
-    return;
-  }
-  if (look.crown === "copper") {
-    const h = 2.0,
-      s = 1.25,
-      P = [
-        [x0 - 0.1, z0],
-        [x1 + 0.1, z0],
-        [x1 + 0.1, z1 + 0.1],
-        [x0 - 0.1, z1 + 0.1],
-      ],
-      Q = [
-        [x0 + s, z0 + s],
-        [x1 - s, z0 + s],
-        [x1 - s, z1 - s],
-        [x0 + s, z1 - s],
-      ];
-    for (const [i, j, n] of [
-      [2, 3, [0, 0.6, 0.8]],
-      [1, 2, [0.8, 0.6, 0]],
-      [3, 0, [-0.8, 0.6, 0]],
-      [0, 1, [0, 0.6, -0.8]],
-    ])
-      w.quad(
-        "t#5f9c88",
-        [P[i][0], y + 0.16, P[i][1]],
-        [P[j][0], y + 0.16, P[j][1]],
-        [Q[j][0], y + h, Q[j][1]],
-        [Q[i][0], y + h, Q[i][1]],
-        n,
-      );
-    w.box("t#4d8272", Q[0][0] - 0.06, Q[2][0] + 0.06, y + h, y + h + 0.14, Q[0][1] - 0.06, Q[2][1] + 0.06);
-    for (const x of [x1 - 2.1, x1 - 0.95])
-      w.box("f#b9a68c", x - 0.36, x + 0.36, y + 0.3, y + 1.25, z1 - 0.75, z1 + 0.12)
-        .box("p#ffd9a0", x - 0.22, x + 0.22, y + 0.42, y + 1.05, z1 + 0.12, z1 + 0.15)
-        .box("t#4d8272", x - 0.44, x + 0.44, y + 1.25, y + 1.36, z1 - 0.85, z1 + 0.2);
-    w.box("f#9c5a45", x0 + 1.3, x0 + 1.9, y + h, y + h + 0.8, cz - 0.3, cz + 0.3);
-    w.box("g#ff3a22", x1 - s - 0.2, x1 - s, y + h + 0.14, y + h + 0.32, cz - 0.1, cz + 0.1);
-    return;
-  }
-  if (look.crown === "portal") {
-    for (const x of [x0 + 0.15, x1 - 0.15])
-      for (const z of [z0 + 0.3, z1 - 0.2]) w.box("f#e2ddd0", x - 0.17, x + 0.17, y + 0.16, y + 2.5, z - 0.17, z + 0.17);
-    w.box("f#e2ddd0", x0 - 0.02, x1 + 0.02, y + 2.5, y + 2.85, z0 + 0.1, z1 + 0.02).box(
-      "p" + accent,
-      x0 + 0.1,
-      x1 - 0.1,
-      y + 2.6,
-      y + 2.72,
-      z1 + 0.02,
-      z1 + 0.05,
-    );
-    plant(x0 + 1, x1 - 1, 0.9);
-  } else if (look.crown === "fins") {
-    for (const [a, b, put] of faces([x0, x1, z0, z1])) {
-      const n = Math.round((b - a) / 0.9);
-      for (let j = 0; j <= n; j++) {
-        const u = a + ((b - a) * j) / n,
-          h = 1.0 + 1.1 * Math.abs(Math.sin(j * 1.25 + a));
-        put(w, "f#b08050", u - 0.07, u + 0.07, y + 0.1, y + h, -0.1, 0.24, "oabt");
-      }
-    }
-    plant(x0 + 1, x1 - 1.2, 1.1);
-    for (const [x, h] of [
-      [x1 - 1, 2.6],
-      [x1 - 1.5, 1.8],
-    ])
-      w.tube("f#cbd3dd", [x, y + 1.2, z0 + 1], [x, y + 1.2 + h, z0 + 1], 0.05, 0.03, 5).box(
-        "g#ff3a22",
-        x - 0.07,
-        x + 0.07,
-        y + 1.2 + h,
-        y + 1.36 + h,
-        z0 + 0.93,
-        z0 + 1.07,
-      );
-    return;
-  } else if (look.crown === "vault") {
-    const n = 8,
-      r = W / 2 - 0.3,
-      V = (j) => {
-        const a = PI - (PI * j) / n;
-        return [cx + Math.cos(a) * r, y + 0.16 + Math.sin(a) * 1.7];
-      };
-    for (let j = 0; j < n; j++) {
-      const A = V(j),
-        B = V(j + 1),
-        m = [(A[0] + B[0]) / 2 - cx, (A[1] + B[1]) / 2 - y + 1, 0],
-        l = Math.hypot(...m);
-      w.quad(
-        j % 2 ? "p#e9c78f" : "p#ffdfa6",
-        [A[0], A[1], z0 + 0.4],
-        [B[0], B[1], z0 + 0.4],
-        [B[0], B[1], z1 - 0.3],
-        [A[0], A[1], z1 - 0.3],
-        m.map((q) => q / l),
-      );
-      w.bar("f#cbbd9f", [A[0], A[1], z1 - 0.28], [B[0], B[1], z1 - 0.28], 0.12);
-    }
-  } else if (look.crown === "lantern") lantern(1.9, 0.1);
-  else {
-    plant(x0 + 1.2, x1 - 0.8, 1.1);
-    w.open(C.lawn, x0 + 0.3, x1 - 0.3, y + 0.16, y + 0.24, z0 + 2.4, z1 - 0.3, "flrt");
-    for (let j = 0; j < 3; j++) tree(w, x0 + 0.8 + ((W - 1.6) * j) / 2, z1 - 1.3, 0.5, "f#5c8a48", y + 0.2);
-  }
-  w.box("g#ff3a22", x1 - 0.3, x1 - 0.12, y + 0.3, y + 0.48, z0 + 0.2, z0 + 0.38);
-}
-
-function building(M, { look: li = 0 }) {
-  const look = lookOf(li),
+function building(M, { look: li = 0, yard = null }) {
+  const look = withYard(lookOf(li), yard),
     N = look.n,
     dev = M.mode === "dev",
     acc = M.accent,
-    vol = (i) => (i < BASE ? wall : look.vol(i)),
-    skin = (i) => (i < BASE ? look.base : look.skin),
+    plan = (i) => look.plan(Math.max(0, Math.min(N - 1, i))),
     Y = floorY(N),
-    tv = look.vol(N - 1),
-    cap = (i) => i === N - 1 || vol(i + 1)[1] < vol(i)[1] - 0.1 || vol(i + 1)[3] < vol(i)[3] - 0.1;
+    tv = boundsOf(plan(N - 1)),
+    [cA, cB, cC] = look.crew; // where a gang finds the wall in front of it
   // how far each trade has got, in storeys
   const steel = (p) => lin(1.95, 4.05, p) * N,
     glazed = (p) => lin(2.75, 4.75, p) * N,
@@ -347,7 +42,7 @@ function building(M, { look: li = 0 }) {
     off = (p) => lin(1.8, 3.5, p) * N,
     on = (p) => lin(2.5, 4.4, p) * N;
   const at = (f) => (p) => Math.min(N - 1, Math.max(0, Math.floor(f(p)))),
-    front = (f) => (p) => vol(at(f)(p))[3],
+    front = (f, x) => (p) => (x === undefined ? boundsOf(plan(at(f)(p)))[3] : frontAt(plan(at(f)(p)), x)),
     deck = (f) => (p) => floorY(at(f)(p)) + 0.02;
   M.site({
     gate: -2.4,
@@ -470,23 +165,23 @@ function building(M, { look: li = 0 }) {
     });
     const wk = { dev: io(2, 2.1, 4.2, 4.3) },
       yT = deck(steel),
-      zT = (p) => front(steel)(p) - 1.0; // a gang on the storey that is going up
+      zT = (p) => front(steel, cB)(p) - 1.0; // a gang on the storey that is going up
     M.person(
       wk,
       [
-        [tv[0] + 0.9, 0.3],
-        [0.4, 0.3],
+        [cA, 0.3],
+        [cB, 0.3],
       ],
       { yOf: yT, zOf: zT, pole: true },
     );
-    M.person(wk, [[1.6, 0.4]], { yOf: yT, zOf: zT, tool: true, ry: 1 });
-    M.person(wk, [[-2, 0.5]], { yOf: yT, zOf: zT, tool: true, ry: 2.5 });
+    M.person(wk, [[cC, 0.4]], { yOf: yT, zOf: zT, tool: true, ry: 1 });
+    M.person(wk, [[cA, 0.5]], { yOf: yT, zOf: zT, tool: true, ry: 2.5 });
     M.mover(
       wk,
       (w) => w.ball("g#d8ecff", 0, 0, 0, 0.17, 0.17, 0.17, 6, 4),
       (o, t, a) => {
         const k = Math.floor(t * 0.35) % 3;
-        o.x = [-2.4, 0, 2.2][k];
+        o.x = look.crew[k];
         o.z = zT(a.p) + 0.85;
         o.y = yT(a.p) + 1;
         o.k = Math.sin(t * 23) * Math.sin(t * 7.3) > -0.1 ? 1.7 : 0.1;
@@ -494,111 +189,22 @@ function building(M, { look: li = 0 }) {
       { own: true },
     );
   }
-  M.layer({ dev: (p) => [glazed(p), steel(p)], mnt: (p) => [on(p), off(p)] }, N, (w, i) => bones(w, vol(i), i));
+  M.layer({ dev: (p) => [glazed(p), steel(p)], mnt: (p) => [on(p), off(p)] }, N, (w, i) => bones(w, look, i));
   const q0 = rnd(31 + li * 7),
-    wallOf = (worn) => (w, i) => {
-      storey(w, vol(i), i, skin(i), worn, cap(i));
-      const c = worn ? WORN.sp : SKIN[look.base].sp;
-      if (i === BASE - 1)
-        w.open(c, -5.22, 5.22, floorY(BASE) - 0.2, floorY(BASE) + 0.1, -5, 2.52, "flrtd").open(
-          c,
-          -5.12,
-          5.12,
-          floorY(BASE) - 0.36,
-          floorY(BASE) - 0.2,
-          -5,
-          2.4,
-          "flrd",
-        );
-      if (!i) w.open(c, -5.14, 5.14, floorY(1) - 0.02, floorY(1) + 0.12, -5, 2.42, "flrtd");
-    };
+    wallOf = (worn) => (w, i) => storey(w, look, i, worn);
   M.layer({ mnt: (p) => [off(p), N] }, N, wallOf(true));
   M.layer({ dev: (p) => [0, glazed(p)], mnt: (p) => [0, on(p)] }, N, wallOf(false));
   // lights go on from the street upwards when a service opens, and out from the top when it closes
   M.layer(
     { dev: (p, o) => [0, Math.min(glazed(p), o * N)], mnt: (p, o) => [0, o * N] },
     N,
-    (w, i) => windows(w, vol(i), i, skin(i), q0),
+    (w, i) => windows(w, look, i, acc, q0),
     true,
   );
-  // the roof of the street wall, planted, round the foot of the tower
-  M.part(
-    { dev: io(3.3, 3.6) },
-    "pop",
-    (w) => {
-      const y = floorY(BASE),
-        v = look.vol(BASE);
-      w.open(C.lawn, -4.8, 4.8, y + 0.02, y + 0.12, v[3] + 0.2, 2.1, "flrt");
-      for (let x = -4.4; x < 4.6; x += 1.1) w.ball("f#5c8a48", x, y + 0.36, 1.72, 0.44, 0.34, 0.3, 6, 4);
-      w.open("f#cbd3dd", -5, 5, y + 0.5, y + 0.55, 2.3, 2.35, "ft");
-      if (li % 7 === 3)
-        for (const [i, a, b] of [
-          [8, 2.6, 4.1],
-          [11, 0.9, 2.3],
-        ]) {
-          const t = floorY(i) + 0.1;
-          w.open(C.lawn, a, b, t, t + 0.1, -4.2, 0.7, "flrt");
-          for (const z of [-2.8, -1.2, 0.2]) tree(w, (a + b) / 2, z, 0.5, "f#5c8a48", t);
-        }
-      if (li % 7 === 2) {
-        const t = floorY(10) + 0.1;
-        w.open(C.ply, 1.7, 4.1, t, t + 0.06, -4.2, 0.8, "flrt");
-        for (const [x, z] of [
-          [2.4, -0.4],
-          [3.5, -2],
-          [3.4, 0],
-        ])
-          w.cyl("f" + acc, x, t + 1.0, z, 0.62, 0.24, 8, 0.03)
-            .bar(C.dark, [x, t, z], [x, t + 1.1, z], 0.05)
-            .cyl(C.white, x, t + 0.4, z, 0.3, 0.06, 8);
-        tree(w, 2.1, -3.2, 0.5, "f#5c8a48", t);
-      }
-    },
-    { at: [0, floorY(BASE), 1.5] },
-  );
-  M.part({ dev: io(4.2, 4.6) }, "drop", (w) => crown(w, look, tv, acc), { h: 4 });
-  // ground floor: canopy, awnings, steps, trees, and the people who use the place
-  M.part(
-    { dev: io(5.0, 5.4), mnt: oi(0.7, 1, 5.1, 5.4) },
-    "drop",
-    (w) => {
-      w.box("f#cbbd9f", -2.3, 2.3, 2.26, 2.38, 2.2, 3.9)
-        .open("p#ffe2ae", -2.1, 2.1, 2.2, 2.26, 2.4, 3.8, "fd")
-        .open("p" + acc, -2.3, 2.3, 2.28, 2.36, 3.9, 3.93, "f");
-      for (const x of [-2.1, 2.1]) w.bar("f#cbbd9f", [x, 0, 3.75], [x, 2.26, 3.75], 0.09);
-      w.box("t#2b303c", -2.26, 2.26, G - 0.56, G + 0.08, 2.46, 2.56); // a plain lintel over the door
-      for (const [c, d] of SHOP)
-        for (let j = 0; j < 6; j++) {
-          const a = c + ((d - c) * j) / 6,
-            b = c + ((d - c) * (j + 1)) / 6,
-            col = j % 2 ? "f#f2ecdf" : "f" + acc;
-          w.quad(col, [a, 2.5, 2.3], [b, 2.5, 2.3], [b, 2.05, 3.2], [a, 2.05, 3.2], [0, 0.89, 0.45]);
-          w.quad(col, [a, 2.05, 3.2], [b, 2.05, 3.2], [b, 1.88, 3.21], [a, 1.88, 3.21], [0, 0, 1]);
-        }
-      for (const x of [3.1, 4.1])
-        w.cyl("t#e9e2d2", x, 0.62, 3.9, 0.28, 0.05, 8)
-          .bar(C.dark, [x, 0, 3.9], [x, 0.62, 3.9], 0.05)
-          .box("t#8a5b3c", x + 0.3, x + 0.56, 0, 0.42, 3.78, 4.02);
-      w.box("t#3a3f48", -4.0, -3.5, 0, 0.75, 3.3, 3.4).open("p#ffe9b8", -3.95, -3.55, 0.1, 0.68, 3.4, 3.41, "f"); // a board outside the left-hand shop
-    },
-    { h: 1.6 },
-  );
-  M.part(
-    { dev: io(5.1, 5.5) },
-    "pop",
-    (w) => {
-      for (let x = -5.4; x < 5.3; x += 1.2)
-        for (let z = 2.3; z < 5.6; z += 1.15)
-          w.open(Math.round(x * 5 + z * 3) & 1 ? "n#b9b0a0" : "n#aca392", x, x + 1.17, 0, 0.04, z, z + 1.12, "t");
-      for (const x of [-4.7, 4.7]) {
-        w.box("t#6d6a66", x - 0.5, x + 0.5, 0, 0.3, 4.3, 5.5);
-        ginkgo(w, x, 4.9, 0.95, 0.2);
-      }
-      for (const x of [-1.7, 1.7])
-        w.box("t#6d6a66", x - 0.3, x + 0.3, 0, 0.42, 4.0, 4.4).ball("f#5c8a48", x, 0.62, 4.2, 0.34, 0.3, 0.26, 6, 4);
-    },
-    { at: [0, 0, 4] },
-  );
+  M.part({ dev: io(4.2, 4.6) }, "drop", (w) => crown(w, look, acc), { h: 4 });
+  if (look.wing) M.part({ dev: io(4.4, 4.8) }, "drop", (w) => wingRoof(w, look, roofKit, rnd(9 + li)), { h: 3 });
+  M.part({ dev: io(5.0, 5.4), mnt: oi(0.7, 1, 5.1, 5.4) }, "drop", (w) => entrance(w, look, acc), { h: 1.6 });
+  M.part({ dev: io(5.1, 5.5) }, "pop", forecourt, { at: [0, 0, 4] });
   visitors(M, [
     [
       [
@@ -647,12 +253,13 @@ function building(M, { look: li = 0 }) {
   );
   // two people in a cradle: they set panes on a new building, and wash the finished wall of an old one
   const cradle = { dev: io(2.9, 3.1, 4.75, 4.95), mnt: io(4.55, 4.75, 5.45, 5.65) },
-    gx = tv[0] + 1.7,
-    gz = (p) => front(dev ? glazed : () => N - 1)(p) + 0.62,
+    gx = (tv[0] + tv[1]) / 2,
+    most = Math.max(...Array.from({ length: N - 1 }, (_, i) => boundsOf(plan(i + 1))[3])),
+    gz = (p) => (dev ? front(glazed)(p) : most) + 0.62,
     gy = (t, p) =>
       dev
         ? deck(glazed)(p) + 0.12 * Math.sin(t * 0.5)
-        : floorY(BASE) + 0.9 + (Y - floorY(BASE) - 2.4) * (0.5 + 0.5 * Math.cos(t * 0.3 + li));
+        : floorY(2) + 0.9 + (Y - floorY(2) - 2.4) * (0.5 + 0.5 * Math.cos(t * 0.3 + li));
   M.mover(
     cradle,
     (w) => {
@@ -786,31 +393,37 @@ function building(M, { look: li = 0 }) {
   } else {
     // scaffolding climbs the front and the side, the old wall comes off, the new one goes on
     M.layer({ mnt: (p) => [0, up(p)] }, N, (w, i) => {
-      const v = vol(i),
-        y = floorY(i),
+      const y = floorY(i),
         h = i ? FH : G;
-      faces(v)
-        .slice(0, 2)
-        .forEach(([a, b, put], f) => {
-          const n = Math.max(2, Math.round((b - a) / 2.1)),
-            s = (b - a) / n;
-          for (let j = 0; j <= n; j++) put(w, "f#cfd6de", a + j * s - 0.045, a + j * s + 0.045, y, y + h, 0.86, 0.95, "oab");
-          put(w, "f#d9b176", a, b, y + h - 0.13, y + h - 0.06, 0.26, 0.96, "ot");
-          put(w, "f" + acc, a, b, y + h - 0.06, y + h + 0.1, 0.94, 0.97, "o");
-          put(w, "f#f0c23a", a, b, y + (i ? 0.72 : 1.5), y + (i ? 0.78 : 1.56), 0.92, 0.96, "o");
-          if (f && i % 5 === 2) put(w, "f#58806c", a + s, a + 2 * s, y + 0.1, y + h - 0.13, 0.97, 0.99, "o"); // a net here and there on the side
-        });
+      plan(i).forEach((P, kP) =>
+        sides(w, P).forEach(({ len, nx, nz, put }, f) => {
+          if (look.wing && i < look.wing && kP === plan(i).length - 1 && nz > 0.7) return; // the wing leans on the tower there
+          if (nx < -0.5 || (nx < -0.2 && nz < 0.5)) return; // the front and the right-hand side
+          const n = Math.max(1, Math.round(len / 2.1)),
+            s = len / n,
+            b = nx > 0.9 ? len : len + 0.2;
+          for (let j = 0; j <= n; j++) put("n#8a939e", j * s - 0.035, j * s + 0.035, y, y + h, 0.88, 0.95, "oab");
+          put("n#d9b176", -0.2, b, y + h - 0.13, y + h - 0.06, 0.34, 0.96, "ot");
+          put("n#5f6771", -0.2, b, y + h - 0.06, y + h + 0.05, 0.94, 0.97, "o");
+          put("n#8a939e", -0.2, b, y + (i ? 0.72 : 1.5), y + (i ? 0.76 : 1.54), 0.92, 0.96, "o");
+          // sheets of netting, a bay left open here and there where people are at work
+          if (i)
+            for (let j = 0; j < n; j++)
+              if ((j * 5 + i * 3 + f * 2 + li) % 7 > 1) put("v#b3aca0", j * s + 0.02, (j + 1) * s - 0.02, y - 0.06, y + h - 0.1, 0.98, 0.985, "o");
+              else put("g#ffd9a0", (j + 0.5) * s - 0.22, (j + 0.5) * s + 0.22, y + h - 0.2, y + h - 0.15, 0.5, 0.55, "od"); // the lamp over the boards
+        }),
+      );
     });
     // step 2 and 5: poles go up the lifts hand to hand, and come down again
     const gang = { mnt: (p) => Math.max(io(0.8, 0.95, 1.6, 1.75)(p), io(4.5, 4.6, 5.1, 5.2)(p)) },
-      zU = (p) => front(up)(p) + 0.58,
+      zU = (x) => (p) => front(up, x)(p) + 0.58,
       yU = (p) => floorY(at(up)(p)) + 0.02;
     for (const [x, o] of [
-      [-3, { pole: true }],
-      [-0.6, { tool: true }],
-      [2.2, { wave: true }],
+      [cA, { pole: true }],
+      [cB, { tool: true }],
+      [cC, { wave: true }],
     ])
-      M.person(gang, [[x, 0]], { yOf: yU, zOf: zU, ry: PI / 2, ...o });
+      M.person(gang, [[x, 0]], { yOf: yU, zOf: zU(x), ry: PI / 2, ...o });
     M.part(
       { mnt: (p) => Math.max(io(0.45, 0.7, 1.3, 1.6)(p), io(4.7, 5, 5.35, 5.6)(p)) },
       "pop",
@@ -831,27 +444,27 @@ function building(M, { look: li = 0 }) {
     // step 3: old panes come off, rubble goes down the chute; step 4: new panes go on
     const strip = { mnt: io(1.7, 1.8, 3.45, 3.6) },
       fit = { mnt: io(2.45, 2.6, 4.35, 4.5) },
-      zA = (p) => front(off)(p) + 0.58,
-      zB = (p) => front(on)(p) + 0.58;
-    M.person(strip, [[-2.8, 0]], { yOf: deck(off), zOf: zA, tool: true, ry: PI / 2 });
+      zA = (x) => (p) => front(off, x)(p) + 0.58,
+      zB = (x) => (p) => front(on, x)(p) + 0.58;
+    M.person(strip, [[cA, 0]], { yOf: deck(off), zOf: zA(cA), tool: true, ry: PI / 2 });
     M.person(
       strip,
       [
-        [0.2, 0],
-        [3.0, 0],
+        [cC, 0],
+        [cC + 0.5, 0],
       ],
-      { yOf: deck(off), zOf: zA },
+      { yOf: deck(off), zOf: zA(cC) },
     );
-    M.person(fit, [[-1.8, 0]], { yOf: deck(on), zOf: zB, tool: true, ry: PI / 2, coat: C.blue });
-    M.person(fit, [[1.2, 0]], { yOf: deck(on), zOf: zB, wave: true, ry: PI / 2, coat: C.blue });
+    M.person(fit, [[cA, 0]], { yOf: deck(on), zOf: zB(cA), tool: true, ry: PI / 2, coat: C.blue });
+    M.person(fit, [[cC, 0]], { yOf: deck(on), zOf: zB(cC), wave: true, ry: PI / 2, coat: C.blue });
     M.mover(
       fit,
       (w) => w.box(C.steel, -0.75, 0.75, -0.05, 0.02, -0.05, 0.05).box("f#8fc0e6", -0.7, 0.7, 0.02, 1.25, -0.04, 0.04),
       (o, t, a) => {
         o.y = deck(on)(a.p) + 0.12;
-        o.z = zB(a.p) - 0.28 - 0.2 * Math.max(0, Math.sin(t * 0.8));
+        o.z = zB(cB)(a.p) - 0.28 - 0.2 * Math.max(0, Math.sin(t * 0.8));
       },
-      { x: -0.3 },
+      { x: cB },
     );
     M.layer({ mnt: (p) => [0, strip.mnt(p) > 0.4 ? off(p) + 1 : 0] }, N, (w, i) => {
       const y = floorY(i),
@@ -870,7 +483,7 @@ function building(M, { look: li = 0 }) {
     );
     const D = { mnt: io(0.9, 1.1, 4.9, 5.2) },
       dx = tv[1] - 0.75,
-      dz = tv[3]; // a derrick on the roof lowers old panes and lifts new ones
+      dz = Math.max(tv[3], 1.2); // a derrick on the roof lowers old panes and lifts new ones
     M.part(
       D,
       "pop",
@@ -886,7 +499,7 @@ function building(M, { look: li = 0 }) {
     const lv = (t, p) => {
       const a = floorY(Math.min(N, on(p))) + 0.4,
         k = 0.5 - 0.5 * Math.cos(t * 0.4 + li);
-      return Math.max(floorY(BASE) + 2, 1.6 + Math.max(1, a - 1) * k);
+      return Math.max(floorY(3), 1.6 + Math.max(1, a - 1) * k);
     };
     M.mover(
       D,
@@ -1006,7 +619,7 @@ function room(M, { w: W, kind = 0 }) {
     "row",
     (w) => {
       for (let x = a + 0.25; x < b - 0.3; x += 1.02)
-        w.open("f#d3d8dc", x, Math.min(b - 0.25, x + 0.99), f - 0.08, f, z0 + 0.2, 10, "ft").open(
+        w.open("f#a9adb0", x, Math.min(b - 0.25, x + 0.99), f - 0.08, f, z0 + 0.2, 10, "ft").open(
           C.steel,
           x + 0.4,
           x + 0.5,
@@ -1477,7 +1090,7 @@ function network(M, { x0, x1, lanes = [], cross = [] }) {
       [6, 0.8, "t#4d8fc8"],
       [6, 1.75, "t#c8553d"],
     ])
-      w.tube("t#cbd4dc", [a, B + y, z], [b, B + y, z], 0.4, 0.4, 14)
+      w.tube("t#9aa3a8", [a, B + y, z], [b, B + y, z], 0.4, 0.4, 14)
         .tube(c, [a + 0.5, B + y, z], [a + 0.95, B + y, z], 0.42, 0.42, 14)
         .tube("t#9aa5b0", [b - 0.08, B + y, z], [b, B + y, z], 0.5, 0.5, 12);
   };
@@ -1506,7 +1119,7 @@ function network(M, { x0, x1, lanes = [], cross = [] }) {
       [x0, D0],
       [D1, x1],
     ].filter(([a, b]) => b - a > 0.5),
-    NEW = trunk("t#4f9fd8", "t#2f6b98", true),
+    NEW = trunk("t#6f8797", "t#8a939e", true),
     split = ([a, b]) => {
       const k = Math.max(1, Math.round((b - a) / 3.3));
       return Array.from({ length: k }, (_, i) => [a + ((b - a) * i) / k, a + ((b - a) * (i + 1)) / k]);
@@ -1713,7 +1326,7 @@ function network(M, { x0, x1, lanes = [], cross = [] }) {
       [0.3, 0],
       [0, 0.5],
     ])
-      q.tube("t#4f9fd8", [x0, y + dy, z], [x1, y + dy, z], 0.27, 0.27, 12);
+      q.tube("t#6f8797", [x0, y + dy, z], [x1, y + dy, z], 0.27, 0.27, 12);
   };
   M.crane({ dev: io(1.9, 2.2, 4.8, 5.1), mnt: io(1.6, 1.9, 4.7, 5) }, mid + 5.4, 2.3, 0, 8.5, -PI * 0.42, -PI * 0.88, (w) =>
     ducts(w, -1.3, 1.3, -1.2),

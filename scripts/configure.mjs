@@ -1,7 +1,8 @@
 // Reads the operator's config and writes what the Worker is built from:
 //   dist/config.json  page text, sites, pass-through hosts, resolved service icons
-//   dist/scene.entry.js  which scene goes into the bundle: the tower, or the street when the config has works
-//   wrangler.toml     Worker name, routes, MAINTENANCE_FROM and MAINTENANCE_UNTIL (generated; not committed)
+//   dist/scene.entry.js  which scene goes into the bundle: the tower, or the square when the config has works
+//   wrangler.toml     Worker name, routes, MAINTENANCE_FROM and MAINTENANCE_UNTIL, and for `platform` its
+//                     address, KV namespace and the check that runs every minute (generated; not committed)
 //
 // The on/off switch, the MAINTENANCE variable, is deliberately not written here:
 // keep_vars leaves the value set in the dashboard (or by `npm run on|off`)
@@ -11,6 +12,7 @@
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
 import * as icons from "simple-icons";
+import { GLYPHS, iconOf } from "./glyphs.mjs";
 
 const path = process.env.MAINTENANCE_CONFIG
   || (existsSync("maintenance.config.json") ? "maintenance.config.json" : "maintenance.config.example.json");
@@ -51,7 +53,7 @@ const works = cfg.works;
 if (works !== undefined) {
   if (!Array.isArray(works) || !works.length) fail("works must be a list with at least one service");
   const text = (v) => str(v) || (typeof v === "object" && v !== null && !Array.isArray(v) && Object.values(v).length > 0 && Object.values(v).every(str));
-  const LIMIT = { building: 7, room: 3, network: 1 }, count = { building: 0, room: 0, network: 0 }, ids = new Set();
+  const LIMIT = { building: 10, room: 3, network: 1 }, count = { building: 0, room: 0, network: 0 }, ids = new Set();
   works.forEach((w, i) => {
     const bad = (msg) => fail(`works[${i}]${str(w?.id) ? ` (${w.id})` : ""}: ${msg}`);
     if (typeof w !== "object" || w === null) bad("must be an object");
@@ -71,12 +73,28 @@ if (works !== undefined) {
     if (w.percent !== undefined && !(typeof w.percent === "number" && w.percent >= 0 && w.percent <= 100)) bad("percent must be a number from 0 to 100");
     if (w.done !== undefined && typeof w.done !== "boolean" && (!str(w.done) || isNaN(Date.parse(w.done)))) bad("done must be true, or the ISO 8601 time it was finished");
     if (w.look !== undefined && !(Number.isInteger(w.look) && w.look >= 0 && w.look <= 6)) bad("look must be a whole number from 0 to 6");
+    if (w.icon !== undefined && !iconOf(w, icons)) bad(`no icon "${w.icon}": use ${Object.keys(GLYPHS).join(", ")}, or a slug from https://simpleicons.org`);
+    if (w.check !== undefined && !(str(w.check) && URL.canParse(w.check) && /^https?:$/.test(new URL(w.check).protocol))) bad("check must be an http or https address");
+    if (w.check !== undefined && !cfg.platform) bad("check needs platform: the address where the state of the services is shown");
     if (w.color !== undefined && !/^#[0-9a-f]{6}$/i.test(w.color)) bad("color must be #rrggbb");
   });
   for (const k in LIMIT) if (count[k] > LIMIT[k]) fail(`works: at most ${LIMIT[k]} with model "${k}" (found ${count[k]})`);
   const rooms = new Set(works.filter((w) => w.model === "room").map((w) => w.id));
   for (const w of works) if (w.uses !== undefined && !(Array.isArray(w.uses) && w.uses.every((id) => rooms.has(id)))) fail(`works (${w.id}): uses must list ids of works with model "room"`);
+  const houses = new Set(works.filter((w) => (w.model || "building") === "building").map((w) => w.id));
+  for (const w of works) if (w.links !== undefined && !(houses.has(w.id) && Array.isArray(w.links) && w.links.every((id) => id !== w.id && houses.has(id)))) fail(`works (${w.id}): links must list ids of other works with model "building", and only a building can have them`);
 }
+
+// ---------- platform: an address of its own, open at all times ----------
+const site = cfg.platform;
+if (site !== undefined) {
+  if (typeof site !== "object" || site === null) fail('platform must be an object, e.g. { "host": "status.example.com" }');
+  if (!works) fail("platform needs works: the services it shows");
+  if (!str(site.host) || !/^([a-z0-9]([a-z0-9-]*[a-z0-9])?\.)+[a-z]{2,}$/i.test(site.host)) fail("platform.host must be a full host name without https://, e.g. status.example.com");
+  if (site.kv !== undefined && !/^[0-9a-f]{32}$/i.test(site.kv)) fail("platform.kv must be the id of a KV namespace (32 characters; `npx wrangler kv namespace create STATUS` prints it)");
+  if (site.access !== undefined && !(/^[a-z0-9-]+$/i.test(site.access?.team || "") && /^[0-9a-f]{64}$/i.test(site.access?.aud || ""))) fail("platform.access needs team (the part before .cloudflareaccess.com) and aud (the Application Audience tag, 64 characters)");
+}
+const checks = (works || []).filter((w) => w.check).length;
 
 // Simple Icons slug -> export name: "apachekafka" -> siApachekafka
 const services = (cfg.services || []).map(({ icon, name }) => {
@@ -89,7 +107,8 @@ mkdirSync("dist", { recursive: true });
 const out = {
   passHosts: cfg.passHosts || [], from: cfg.from || "", until: cfg.until || "", timeZone: cfg.timeZone, defaultLanguage: cfg.defaultLanguage,
   sites: cfg.sites, copy: cfg.copy, notice: cfg.notice, services, scene: cfg.scene || {},
-  ...(works ? { works } : {}),
+  ...(works ? { works: works.map((w) => ({ ...w, icon: iconOf(w, icons) })) } : {}),
+  ...(site ? { platform: site } : {}),
 };
 writeFileSync("dist/config.json", JSON.stringify(out, null, 2) + "\n");
 writeFileSync("dist/scene.entry.js", `import "../scene/${works ? "street" : "diorama"}.js";\n`);
@@ -104,7 +123,7 @@ keep_vars = true
 
 # The Worker stays on these routes. MAINTENANCE=on shows the page; anything else passes through.
 routes = [
-${cfg.routes.map((r) => `  { pattern = ${q(r.pattern)}, zone_name = ${q(r.zone)} },`).join("\n")}
+${cfg.routes.map((r) => `  { pattern = ${q(r.pattern)}, zone_name = ${q(r.zone)} },`).join("\n")}${site ? `\n  { pattern = ${q(site.host)}, custom_domain = true },` : ""}
 ]
 
 [build]
@@ -113,5 +132,17 @@ command = "npm run build"
 [vars]
 MAINTENANCE_FROM = ${q(cfg.from || "")}
 MAINTENANCE_UNTIL = ${q(cfg.until || "")}
-`);
-console.log(`configured from ${resolve(path)}: ${cfg.routes.length} route(s), ${services.length} service icon(s), ${works ? `a street of ${works.length} service(s)` : "the tower"}`);
+
+[triggers]
+crons = [${checks && site.kv ? '"* * * * *"' : ""}]
+${site?.kv ? `
+[[kv_namespaces]]
+binding = "STATUS"
+id = ${q(site.kv)}
+` : ""}`);
+console.log(`configured from ${resolve(path)}: ${cfg.routes.length} route(s), ${services.length} service icon(s), ${works ? `a square of ${works.length} service(s)` : "the tower"}`);
+if (site) {
+  console.log(`status page: https://${site.host} (${checks} service(s) checked every minute${checks && !site.kv ? ", once platform.kv is set" : ""})`);
+  if (!site.kv) console.log("  platform.kv is not set: no announcements and no checks yet");
+  if (!site.access) console.log("  platform.access is not set: /admin lets nobody in yet");
+}
