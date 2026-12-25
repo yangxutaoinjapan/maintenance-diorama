@@ -1,6 +1,7 @@
 // Renders the real page (src/render.ts) for one host and language with the
 // scene inlined, as a single HTML file you can open without the Worker.
 //   node scripts/preview.mjs [host] [accept-language]   -> dist/preview.html
+// With the host of `platform` it is the status page on an ordinary day.
 import { build } from "esbuild";
 import { readFileSync, writeFileSync } from "node:fs";
 
@@ -26,7 +27,7 @@ if (config.works) {
   }
 }
 const scene = readFileSync("dist/scene.bundle.txt", "utf8").replace(/<\/script/gi, "<\\/script");
-const html = renderPage({ config, host, acceptLanguage: lang, until, from, sceneSrc: "__SCENE__" })
+const html = renderPage({ config, host, acceptLanguage: lang, until, from, sceneSrc: "__SCENE__", ...(host === config.platform?.host ? { open: false, live: "about:blank" } : {}) })
   .replace(/<meta http-equiv="refresh"[^>]*>\n/, "")
   .replace('<script type="module" src="__SCENE__"></script>', () => `<script type="module">${scene}</script>`);
 writeFileSync("dist/preview.html", html);

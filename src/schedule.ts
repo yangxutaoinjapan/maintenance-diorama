@@ -4,7 +4,9 @@
 
 export type Text = string | Record<string, string>; // one text, or one for each language
 export type Model = "building" | "room" | "network";
-export type Status = "wait" | "run" | "late" | "done";
+// ok: nothing planned and nothing wrong; down: its check fails, or the operator reported a fault
+export type Status = "wait" | "run" | "late" | "done" | "ok" | "down";
+export interface Icon { svg: string; fill: boolean } // the inside of a 24x24 svg, filled or drawn as lines
 
 // as the operator writes it in maintenance.config.json
 export interface WorkConfig {
@@ -20,7 +22,10 @@ export interface WorkConfig {
   percent?: number; // how far into the pinned step, 0 to 100
   done?: boolean | string; // true, or the ISO time it was finished
   uses?: string[]; // ids of the halls a building runs on (default: all of them)
-  look?: number; // which of the seven buildings, 0 to 6 (default: in order)
+  links?: string[]; // ids of the buildings it belongs together with: neighbours get a bridge
+  check?: string; // a URL asked every minute; three misses in a row put the service out of order
+  icon?: string | Icon; // a name from scripts/glyphs.mjs or a Simple Icons slug; configure.mjs puts the drawing here
+  look?: number; // which of the seven office buildings, 0 to 6 (default: in order)
   color?: string; // #rrggbb (default: in order)
 }
 
@@ -39,8 +44,32 @@ export interface Work {
   done: boolean;
   doneAt: number | null;
   uses: string[] | null;
+  links: string[];
+  icon: Icon | null;
   look: number;
   color: string;
+  live: boolean; // on the platform's own address: no plan means that all is well
+  checked: boolean; // something asks it every minute whether it is there
+  down: number | null; // out of order since
+  fault: string; // what the operator says about it
+}
+
+// what the operator publishes from the admin page; kept in KV
+export interface Announcement {
+  id: string;
+  work: string; // id of the service
+  kind: "plan" | "fault";
+  text: string;
+  from: string; // ISO 8601
+  until?: string; // plan only
+  done?: string; // when it was finished
+}
+
+// what the checks found, for services that have one; kept in KV
+export interface Check {
+  miss: number; // misses in a row, counted up to MISSES
+  first: number | null; // when they began
+  down: number | null; // out of order since
 }
 
 export interface State {
@@ -53,8 +82,8 @@ export interface State {
   left: number | null; // ms to the planned end, or to the start while waiting; below 0 once late
 }
 
-// one colour for each building: its awnings, its cable through the tunnel, its line
-// in the timetable. None of them is a status colour.
+// one colour for each building: its line of light, its cable through the tunnel and
+// across the square, its icon. None of them is a status colour.
 export const ACCENTS = ["#6fdcff", "#c3a2ff", "#ff93c9", "#d3f07a", "#ffe9b8", "#8fb0ff", "#ffb8a0"];
 export const UNDERGROUND = "#dfe6f2"; // the tunnel and the halls
 export const LIMITS: Record<Model, number> = { building: 7, room: 3, network: 1 };
@@ -99,15 +128,34 @@ export interface ResolveInput {
   from?: string; // the page's own window
   until?: string;
   overrides?: string; // MAINTENANCE_WORKS
+  live?: boolean; // the platform's own address, open at all times; the config's times count only while maintenance is on
+  open?: boolean; // maintenance is on (default true)
+  announcements?: Announcement[];
+  checks?: Record<string, Check>;
+  now?: number;
   stepNames: (model: Model, state: Work["state"]) => string[]; // used where the operator names no steps
 }
 
-export function resolveWorks({ works, lang, defaultLanguage, from, until, overrides, stepNames }: ResolveInput): Work[] {
+const DAY = 864e5;
+// The announcement a service shows now: work under way, else the next one planned, else one finished within a day.
+export function planFor(id: string, list: Announcement[], now: number): Announcement | null {
+  const mine = list.filter((a) => a.kind === "plan" && a.work === id && (!a.done || now - Date.parse(a.done) < DAY)).sort((a, b) => Date.parse(a.from) - Date.parse(b.from));
+  return mine.find((a) => !a.done) ?? mine.at(-1) ?? null;
+}
+export const faultFor = (id: string, list: Announcement[]) => list.find((a) => a.kind === "fault" && a.work === id && !a.done) ?? null;
+
+export function resolveWorks({ works, lang, defaultLanguage, from, until, overrides, stepNames, live = false, open = true, announcements = [], checks = {}, now = Date.now() }: ResolveInput): Work[] {
   const change = parseOverrides(overrides), text = (t?: Text) => textOf(t, lang, defaultLanguage);
   let nth = 0;
-  return works.map((w) => {
-    const o = change.get(w.id) || {}, model = w.model || "building", state = w.state || "maintenance", dev = state === "building";
-    const a = time(w.from) ?? (dev ? null : time(from)), z = time(w.until) ?? (dev ? null : time(until)), timed = a !== null && z !== null && z > a;
+  return works.map((q) => {
+    const news = planFor(q.id, announcements, now), dev = q.state === "building", shut = !open && !dev;
+    // an announcement comes before the config; with maintenance off, the config's own times are not in force
+    const w: WorkConfig = news ? { ...q, content: news.text || q.content, from: news.from, until: news.until, done: news.done, step: undefined, percent: undefined }
+      : shut ? { ...q, from: undefined, until: undefined, done: undefined, step: undefined, percent: undefined } : q;
+    const o = (shut || news ? undefined : change.get(w.id)) || {}, page = !dev && open && !news;
+    const fault = live && !dev ? faultFor(w.id, announcements) : null, check = live && !dev ? checks[w.id] : undefined;
+    const model = w.model || "building", state = w.state || "maintenance";
+    const a = time(w.from) ?? (page ? time(from) : null), z = time(w.until) ?? (page ? time(until) : null), timed = a !== null && z !== null && z > a;
     const steps = w.steps?.length ? w.steps.map((s) => ({ name: text(s.name), minutes: s.minutes || 1 })) : stepNames(model, state).map((name) => ({ name, minutes: 1 }));
     const look = w.look ?? (model === "building" ? nth % 7 : 0);
     if (model === "building") nth++;
@@ -116,20 +164,27 @@ export function resolveWorks({ works, lang, defaultLanguage, from, until, overri
       id: w.id, name: text(w.name), content: text(w.content), model, state,
       from: timed ? a : null, until: timed ? Math.max(a! + MINUTE, z! + (o.shift || 0)) : null,
       steps, step, percent: o.step === undefined ? w.percent ?? null : null, done, doneAt: done && typeof w.done === "string" ? time(w.done) : null,
-      uses: w.uses || null, look, color: w.color || (model === "building" ? ACCENTS[look % 7] : UNDERGROUND),
+      uses: w.uses || null, links: w.links || [], icon: typeof w.icon === "object" ? w.icon : null, look, live, checked: live && !!w.check && !!check,
+      down: fault ? time(fault.from) ?? now : check?.down ?? null, fault: fault?.text || "", color: w.color || (model === "building" ? ACCENTS[look % 7] : UNDERGROUND),
     };
   });
 }
 
 export function statusOf(w: Work, now: number): State {
+  const s = planned(w, now);
+  // a service that is being worked on is expected to be away; anything else that does not answer is out of order
+  return w.down !== null && !busy(s) ? { ...s, status: "down", p: 0.55, left: null } : s;
+}
+
+function planned(w: Work, now: number): State {
   const n = w.steps.length, timed = w.from !== null && w.until !== null, left = timed ? w.until! - now : null;
   const out = (status: Status, x: number, l = left): State => {
     const k = Math.min(n - 1, Math.max(0, Math.floor(x)));
-    return { status, p: status === "done" ? 6 : status === "wait" ? 0 : Math.min(HOLD, (x / n) * 6), k, x, n, name: w.steps[k].name, left: l };
+    return { status, p: status === "done" || status === "ok" ? 6 : status === "wait" ? 0 : Math.min(HOLD, (x / n) * 6), k, x, n, name: w.steps[k].name, left: l };
   };
   if (w.done) return out("done", n);
   if (w.step > 0) return out(timed && now > w.until! ? "late" : "run", w.step - 1 + (w.percent !== null ? Math.min(0.99, w.percent / 100) : 0.55));
-  if (!timed) return out("wait", 0);
+  if (!timed) return out(w.live && w.state === "maintenance" ? "ok" : "wait", 0);
   if (now < w.from!) return out("wait", 0, w.from! - now);
   if (now >= w.until!) return out("late", n - 0.001);
   const sum = w.steps.reduce((a, s) => a + s.minutes, 0);
@@ -146,30 +201,12 @@ export function needsOf(works: Work[], w: Work, now: number): Work[] {
   return works.filter((q) => {
     if (q.model === "building" || (q.model === "room" && w.uses && !w.uses.includes(q.id))) return false;
     const s = statusOf(q, now);
-    return busy(s) || (s.status === "wait" && q.state === "building");
+    return busy(s) || s.status === "down" || (s.status === "wait" && q.state === "building");
   });
 }
 
-// the planned stretch of each step, in ms
-export function segments(w: Work): [number, number][] {
-  if (w.from === null || w.until === null) return [];
-  const sum = w.steps.reduce((a, s) => a + s.minutes, 0);
-  let a = w.from;
-  return w.steps.map((s) => { const b = a + (s.minutes / sum) * (w.until! - w.from!), r: [number, number] = [a, b]; a = b; return r; });
-}
-
-const TICKS = [5, 10, 15, 30, 60, 120, 180, 360, 720, 1440, 2880, 10080, 20160, 43200].map((m) => m * MINUTE);
-export interface Axis { from: number; to: number; marks: number[]; dates: boolean }
-
-// The stretch of time the timetable shows, with at most seven marks: every planned
-// time, and now as well once something runs over. null when no service has times.
-// offset: the time zone's distance from UTC in ms, so that marks fall on local hours.
-export function axisOf(works: Work[], now: number, offset = 0): Axis | null {
+// from the first planned minute to the last, for the preview's ?progress=
+export function stretch(works: Work[]): [number, number] | null {
   const timed = works.filter((w) => w.from !== null);
-  if (!timed.length) return null;
-  const a = Math.min(...timed.map((w) => w.from!)), z = Math.max(...timed.map((w) => (statusOf(w, now).status === "late" ? now : Math.max(w.until!, w.doneAt || 0))));
-  const step = TICKS.find((t) => (z - a) / t <= 6) || Math.ceil((z - a) / 6);
-  const from = Math.floor((a + offset) / step) * step - offset, to = Math.ceil((z + offset) / step) * step - offset, marks = [];
-  for (let t = from; t <= to; t += step) marks.push(t);
-  return { from, to, marks, dates: to - from > 26 * 60 * MINUTE };
+  return timed.length ? [Math.min(...timed.map((w) => w.from!)), Math.max(...timed.map((w) => w.until!))] : null;
 }

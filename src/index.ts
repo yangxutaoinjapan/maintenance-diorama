@@ -8,40 +8,79 @@
 // the origin untouched. Flip it in the Cloudflare dashboard or with
 // `npm run on` / `npm run off`.
 //
+// With `platform` in the config the same Worker also answers at an address of its
+// own (say status.example.com), at all times: the state of every service, the
+// announcements, a status API and the admin page. A Cron Trigger asks the services
+// every minute whether they are there.
+//
 // Hosts listed in passHosts (for example operator consoles behind an access
 // proxy, or machine endpoints) are passed through even while maintenance is on.
 import CONFIG from "../dist/config.json";
 import SCENE from "../dist/scene.bundle.txt";
+import { admin } from "./admin.ts";
+import { runChecks } from "./checks.ts";
 import type { Config } from "./config";
-import { renderPage } from "./render";
+import { pickLang, renderPage, streetData } from "./render";
 import { resolveWorks } from "./schedule.ts";
+import { statusJson } from "./status.ts";
+import { type Store, readAll } from "./store.ts";
 
 export interface Env {
   MAINTENANCE?: string; // "on" serves the maintenance page; anything else passes through
   MAINTENANCE_FROM?: string; // ISO time the window started (drives how far the tower is built)
   MAINTENANCE_UNTIL?: string; // ISO time the window is expected to end
   MAINTENANCE_WORKS?: string; // changes to single services on the day, e.g. "login=done, cpu=4, db+30m"
+  STATUS?: Store; // KV namespace with the announcements and what the checks found
 }
 
 const config = CONFIG as Config;
-const SCENE_PATH = "/__maintenance/scene.js";
+const SCENE_PATH = "/__maintenance/scene.js", STATUS_PATH = "/__maintenance/status.json", PAGE_PATH = "/__maintenance/page.json";
+
+const isOn = (env: Env) => (env.MAINTENANCE || "").trim().toLowerCase() === "on";
+const scene = () => new Response(SCENE as string, { headers: { "content-type": "text/javascript; charset=utf-8", "cache-control": "public, max-age=3600" } });
+const sceneSrc = `${SCENE_PATH}?v=${(SCENE as string).length}`;
+
+// The platform's own address. It never answers 503: the page itself is not what is down.
+async function platformPage(req: Request, env: Env, url: URL): Promise<Response> {
+  if (url.pathname === "/admin" || url.pathname === "/admin/") return admin(req, config, env.STATUS, isOn(env));
+  const all = { "access-control-allow-origin": "*" };
+  if (req.method === "OPTIONS" && url.pathname === STATUS_PATH) return new Response(null, { status: 204, headers: { ...all, "access-control-allow-methods": "GET, HEAD", "access-control-max-age": "86400" } });
+  if (req.method !== "GET" && req.method !== "HEAD") return new Response("Method not allowed", { status: 405, headers: { allow: "GET, HEAD" } });
+  if (url.pathname === SCENE_PATH) return scene();
+  const now = Date.now(), open = isOn(env), acceptLanguage = req.headers.get("accept-language") || "", lang = pickLang(config, acceptLanguage, url.searchParams.get("lang"));
+  const from = env.MAINTENANCE_FROM || config.from, until = env.MAINTENANCE_UNTIL || config.until, known = () => readAll(env.STATUS, now);
+  if (url.pathname === STATUS_PATH) {
+    const body = statusJson({ config, lang, known: await known(), open, from, until, overrides: env.MAINTENANCE_WORKS, now });
+    return new Response(JSON.stringify(body), { headers: { ...all, "content-type": "application/json", "cache-control": "public, max-age=20" } });
+  }
+  if (url.pathname === PAGE_PATH) {
+    const { copy: _, timeZone: __, now: ___, ...body } = streetData({ config, lang, from, until, works: env.MAINTENANCE_WORKS, known: await known(), open, now });
+    return new Response(JSON.stringify(body), { headers: { "content-type": "application/json", "cache-control": "no-store" } });
+  }
+  if (url.pathname !== "/") return Response.redirect(new URL("/", url).href, 302);
+  const html = renderPage({ config, host: url.hostname.toLowerCase(), acceptLanguage, lang, from, until, works: env.MAINTENANCE_WORKS, known: await known(), open, now, live: PAGE_PATH, sceneSrc });
+  return new Response(html, { headers: { "content-type": "text/html; charset=utf-8", "cache-control": "no-store", "x-robots-tag": "noindex" } });
+}
 
 export default {
+  // once a minute, when the config has something to check
+  async scheduled(_event: unknown, env: Env): Promise<void> {
+    if (config.works && env.STATUS) await runChecks(config.works, env.STATUS, isOn(env), Date.now());
+  },
+
   async fetch(req: Request, env: Env): Promise<Response> {
-    if ((env.MAINTENANCE || "").trim().toLowerCase() !== "on") return fetch(req);
     const url = new URL(req.url);
     const host = url.hostname.toLowerCase();
+    if (config.platform && config.works?.length && host === config.platform.host.toLowerCase()) return platformPage(req, env, url);
+    if (!isOn(env)) return fetch(req);
     if (config.passHosts.map((h) => h.toLowerCase()).includes(host)) return fetch(req);
-    if (url.pathname === SCENE_PATH) {
-      return new Response(SCENE as string, {
-        headers: { "content-type": "text/javascript; charset=utf-8", "cache-control": "public, max-age=3600" },
-      });
-    }
+    if (url.pathname === SCENE_PATH) return scene();
 
     let until = env.MAINTENANCE_UNTIL || config.until;
     const from = env.MAINTENANCE_FROM || config.from;
+    const now = Date.now(), known = config.platform ? await readAll(env.STATUS, now) : undefined;
     if (config.works?.length) { // each service has its own end: the page as a whole is over with the last of them
-      const ends = resolveWorks({ works: config.works, lang: "", defaultLanguage: "", from, until, overrides: env.MAINTENANCE_WORKS, stepNames: () => [""] })
+      const ends = resolveWorks({ works: config.works, lang: "", defaultLanguage: "", from, until, overrides: env.MAINTENANCE_WORKS, announcements: known?.news.list, now, stepNames: () => [""] })
         .filter((w) => !w.done && w.until !== null).map((w) => w.until!);
       if (ends.length) until = new Date(Math.max(...ends)).toISOString();
     }
@@ -69,7 +108,9 @@ export default {
       until: env.MAINTENANCE_UNTIL || config.until,
       from,
       works: env.MAINTENANCE_WORKS,
-      sceneSrc: `${SCENE_PATH}?v=${(SCENE as string).length}`,
+      known,
+      now,
+      sceneSrc,
     });
     const type = { "content-type": "text/html; charset=utf-8" };
     if (building) {

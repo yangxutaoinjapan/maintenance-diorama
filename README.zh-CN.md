@@ -23,9 +23,11 @@
   游乐场里的孩子，下雨下雪时撑起伞。
 - **也可以自己盖。** 右上角的切换按钮让访客在「跟随时间」和「自由浏览」之间选择。
   自由浏览时，页脚上方的细线变成时间轴：拖动它或按播放，从空地一路看到封顶，再到街区完工。
-- **也可以每个服务一栋楼。** 在配置里用 `works` 列出你的服务，页面就从一栋大楼变成一条街：
-  每个服务是一处单独的工地，有自己的维护内容、时长和步骤，共用的网络和机房在地下施工。
+- **也可以每个服务一栋楼。** 在配置里用 `works` 列出你的服务，页面就从一栋大楼变成一个广场：
+  每个服务是广场边的一栋办公楼，有自己的维护内容、时长和步骤，共用的网络和机房在地下施工。
   还在开发中的服务也能用。见[每个服务一栋楼](#每个服务一栋楼)。
+- **还可以当随时能看的状态页。** 给广场配一个自己的网址，它就会每分钟检查一次各个服务通不通，
+  也显示你在后台页发的公告。见[状态页](#状态页)。
 - **有动感但不喧闹。** 雨、随楼爬升的塔吊、焊接火花、车流和红绿灯，以及四季轮转
   （樱花、夏雨、红叶、雪）。拖动旋转，滚轮缩放。
 - **可降级。** 文字是真正的 HTML，没有 WebGL 或 JavaScript 也能阅读；遵循
@@ -85,7 +87,8 @@ MAINTENANCE_CONFIG=../ops/maintenance.config.json npm run on
 | `notice` | 街角告示牌的文字：`title`、`subject`、`lines`、`eta`、`etaUnknown`、`owner`、`site`，`{brand}` 和 `{end}` 会被替换。`address` 是 1.x 电线杆上的地址牌，2.0 不再显示（保留着也没关系） |
 | `services` | `[{ icon, name }]`，`icon` 是 [Simple Icons](https://simpleicons.org) 的 slug |
 | `scene` | 可选。`mode`：访客打开时的模式，`"clock"`（默认，按维护时间盖）或 `"free"`（访客自己拖时间轴）。`switch`：是否在右上角显示切换按钮（默认 `true`；`false` 则所有人固定在 `mode`） |
-| `works` | 可选。每个服务一项，填了以后页面变成一条街，见[下文](#每个服务一栋楼) |
+| `works` | 可选。每个服务一项，填了以后页面变成一个广场，见[下文](#每个服务一栋楼) |
+| `platform` | 可选，要和 `works` 一起用。给广场配一个随时能看的网址，见[状态页](#状态页) |
 
 添加语言：在 `copy` 里以 BCP 47 标签（如 `pt-BR`、`it`）为键新增一项即可。日期对
 ja、zh、ko、en 使用内置格式，其他语言使用 `Intl.DateTimeFormat`。
@@ -106,9 +109,10 @@ ja、zh、ko、en 使用内置格式，其他语言使用 `Intl.DateTimeFormat`�
 
 ## 每个服务一栋楼
 
-![施工街页面：五栋楼、共用的地下管廊和两间机房，下面是时间表](docs/street.png)
+![广场页面：五栋办公楼和一座商场围着喷泉，地下是管廊和两间机房，左下角是一排图标](docs/street.png)
 
-配置里有 `works` 时，页面显示一条街：每个服务是一处单独的工地，按自己的步骤施工，模型下方的时间表列出所有服务。
+配置里有 `works` 时，页面显示一个有喷泉的广场：每个服务是一栋办公楼，按自己的步骤施工，下面一排图标里也有它。
+楼和图标是同一个选择，点哪个都会走过去。没有服务的位置是商场。喷泉暖白表示一切正常，橙色表示在施工，红色表示超时或故障。
 `maintenance.street.example.json` 是一份完整的例子，里面有 8 个虚构的服务：
 
 ```bash
@@ -130,27 +134,88 @@ MAINTENANCE_CONFIG=maintenance.street.example.json npm run build && npm run prev
 |---|---|
 | `id` | 必填。字母、数字、`-` 和 `_` |
 | `name`、`content` | 服务名和施工内容，也就是公告板上的两行字。可以写一段文字，也可以每种语言各写一段。`name` 必填 |
-| `model` | `"building"`（默认，街上的楼，最多 7 栋）、`"room"`（地下机房，适合数据库和计算，最多 3 间）或 `"network"`（大家共用的地下管廊，1 条） |
+| `model` | `"building"`（默认，广场边的楼，最多 10 栋）、`"room"`（地下机房，适合数据库和计算，最多 3 间）或 `"network"`（大家共用的地下管廊，1 条） |
 | `state` | `"maintenance"`（默认，维护中）或 `"building"`（还在开发中） |
 | `from`、`until` | 这个服务自己的起止时间（ISO 8601）。维护中的服务不填时，用页面的 `from` 和 `until` |
 | `steps` | 2 到 8 个 `{ name, minutes }`，按顺序排列；`minutes` 是每一步占多少时间。不填时用模型自带的 6 步，名称跟随访客的语言 |
 | `step`、`percent` | 直接指定现在是第几步（从 1 开始）、这一步做了百分之几，不再按时间算。没有日期的服务靠它显示进度 |
 | `done` | `true`，或者完成的时间 |
 | `uses` | 这栋楼用到的机房的 `id`（默认全部）。楼完工以后，要等网络和这些机房也完工才会亮灯 |
-| `look`、`color` | 用 7 种楼里的哪一种（0 到 6）和颜色（`#rrggbb`），默认都按顺序分配 |
+| `links` | 和它有关联的其他楼的 `id`。有关联又挨着的两栋楼之间会有一座玻璃桥，两边都正常时亮灯。楼按配置里的顺序排列 |
+| `icon` | 图标：`app`、`web`、`login`、`user`、`orders`、`shop`、`search`、`support`、`mail`、`chat`、`bell`、`files`、`video`、`learn`、`chart`、`code`、`shield`、`network`、`database`、`compute`、`building`，或者 [Simple Icons](https://simpleicons.org) 的 slug。不填时用和 `id` 同名的，没有同名的就按 `model` 选 |
+| `check` | 每分钟访问一次的检查地址，见[状态页](#状态页) |
+| `look`、`color` | 用 7 种办公楼造型里的哪一种（0 到 6）和颜色（`#rrggbb`），默认都按顺序分配 |
 
-- **时间到了不会自动算完成。** 到了预计结束时间，楼会停在熄灯的状态，时间表开始显示超时，直到你把它标为完成。
+- **时间到了不会自动算完成。** 到了预计结束时间，楼会停在熄灯的状态，页面开始显示超时，直到你把它标为完成。
 - **维护当天改进度不用重新部署。** 在面板上设置 Worker 变量 `MAINTENANCE_WORKS`，例如 `login=done, db+30m, cpu=4`：
   `login` 完成，`db` 的结束时间推后 30 分钟，`cpu` 到第 4 步。已经打开的页面 5 分钟内会更新。维护结束后请清空这个变量，
   否则下次维护还会生效。
 - **开发中的服务。** 所有服务都是 `"building"` 时，没有东西停机，所以页面以 HTTP 200 返回，也不带 `Retry-After`。
   API 和 JSON 请求仍然收到 503。
 - **公告板。** 模型上只有每处工地旁边的公告板有字，大小按现实比例。想看清楚，可以点一下楼，按住 Ctrl 滚动、
-  双指捏合，或者用 + 和 − 按钮放大。时间表只显示进度，不能拖动。
+  双指捏合，或者用 + 和 − 按钮放大。
+  右上角的「全部公告」用文字列出所有内容。
 - **这个页面用不到的配置：** `notice`、`scene`，以及 `copy` 里的 `status`、`eyebrow`、`etaLabel`、`soon`、`left`、`hint`、`timeline`。
   它自己的文字已内置 8 种语言，可以用 `copy.<语言>.street` 修改（键见 `src/street-copy.ts`）。
 
-预览时，`?progress=` 从 0 到 1.2，对应整张时间表；`?season=` 和 `?still=1` 的用法和下面一样。
+预览时，`?progress=` 从 0 到 1.2，对应整段计划时间；`?season=` 和 `?still=1` 的用法和下面一样。
+
+## 状态页
+
+写了 `platform` 以后，同一个 Worker 还会在一个独立的网址上随时提供这个页面。它跑在 Cloudflare 上，不在你的平台里面，
+所以平台整个停了它还在。其他域名上的维护开关和以前一样用，打开时也会显示同样的公告。
+
+```json
+"platform": {
+  "host": "status.example.com",
+  "kv": "0f2ac74b498b48028cb68387c421e279",
+  "access": { "team": "your-team", "aud": "Audience 标签的 64 个字符" }
+},
+"works": [
+  { "id": "login", "name": "登录", "check": "https://login.example.com/healthz", "links": ["orders"] },
+  { "id": "orders", "name": "订单支付", "check": "https://api.example.com/healthz" }
+]
+```
+
+| 键 | 含义 |
+|---|---|
+| `platform.host` | 网址。它所在的域名要在你的 Cloudflare 账号里。部署时会自动建好 DNS 记录和证书；如果这个名字已经有 CNAME 记录，要先删掉 |
+| `platform.kv` | 存公告和检查结果的 KV 命名空间的 id。不填时页面只知道配置里写的内容 |
+| `platform.access` | 挡在后台页前面的 Cloudflare Access，`team` 是 `.cloudflareaccess.com` 前面那一段。不填时 `/admin` 谁都进不去 |
+
+**只需要设置一次：**
+
+1. 运行 `npx wrangler kv namespace create STATUS`，把它显示的 id 填进 `platform.kv`。
+2. 在 Cloudflare 面板打开 Zero Trust > Access controls > Applications，添加一个 self-hosted 应用，域名填状态页的网址，
+   路径填 `admin`，再加一条只允许你自己邮箱的策略。
+3. 编辑这个应用，把 Additional settings 下面的 Application Audience (AUD) 标签填进 `platform.access.aud`，团队名填进 `platform.access.team`。
+4. 运行 `npm run off` 或 `npm run on`，现在是哪个状态就用哪个。
+
+**检查。** 定时任务每分钟访问一次每个 `check` 地址，10 秒内返回 200 到 399 就算正常。连续三次不通，那栋楼熄灯，
+页面写明从什么时候开始；通一次就恢复。服务正在维护，或者维护开关打开时，不通不算故障。没写 `check` 的服务显示「没有故障报告」，
+不显示「运行正常」。KV 的改动最多要一分钟才能到处生效，所以实际可能再晚一两分钟。
+
+**公告。** 打开状态页网址下的 `/admin`。维护预告会马上写上公告板，到时间自动开工。做完以后回来点「维护完成」，时间到了不会自己算完成。
+故障说明一发布就熄灯，直到你点「故障已恢复」。文字按你写的原样显示，只有一种语言。结束的公告保留 60 天。
+用了 `platform` 以后，`from`、`until` 和 `MAINTENANCE_WORKS` 只在维护开关打开时生效。
+
+**给平台自己的页面用。** 任何网站都可以读 `GET https://<网址>/__maintenance/status.json`，用 `?lang=` 选语言：
+
+```json
+{ "platform": "Example Cloud", "status": "maintenance", "updated": "2026-10-01T01:30:00.000Z",
+  "services": [
+    { "id": "login", "name": "Sign-in", "status": "ok", "checked": true },
+    { "id": "orders", "name": "Orders", "status": "maintenance", "checked": true, "text": "Moving to a new payment channel",
+      "from": "2026-10-01T01:00:00.000Z", "until": "2026-10-01T03:00:00.000Z", "overdue": false,
+      "step": { "name": "Scaffold up", "number": 2, "of": 6 } } ] }
+```
+
+服务的 `status` 是 `ok`、`planned`、`maintenance`、`building` 或 `down`；平台的是 `ok`、`maintenance`、`building`、`down`，
+读不到存储时是 `unknown`。
+
+**免费额度。** 检查每天运行 1,440 次，KV 只在有变化时写，另外每半小时写一次。KV 免费版每天可以写 1,000 次、读 100,000 次。
+
+`npm run preview -- <platform.host> <语言>` 可以预览它平时的样子。
 
 ## 预览
 
@@ -177,20 +242,34 @@ scene/district.js    大楼周围的商务区和地下车站
 scene/works.js       工地：堆场、机械、围挡、道路施工
 scene/dining.js      开在写字楼首层的餐厅和便利店
 scene/timeline.js    自由浏览的时间轴
-scene/street.js      施工街页面：时间表、缩放、公告板
-scene/street/        施工街的 three.js 场景：楼、机房、管廊、公告板
+scene/street.js      广场页面：图标、公告、缩放、每分钟取一次新状态
+scene/street/        广场的 three.js 场景：办公楼、商场、连接桥、机房、管廊、公告板
 scene/overlay.js     服务图标条、时钟、倒计时、胶片颗粒
 src/page.html        页面模板
 src/render.ts        渲染页面（Worker 和预览共用）
 src/timeline-copy.ts 切换按钮和时间轴的各语言文字
 src/schedule.ts      每个服务的时间、步骤和状态
-src/street.html      施工街页面模板（文字在 src/street-copy.ts，时间表在 src/street-view.ts）
+src/street.html      广场页面模板（文字在 src/street-copy.ts，图标和公告在 src/street-view.ts）
+src/status.ts        状态接口返回的内容
+src/checks.ts        每分钟一次的检查
+src/store.ts         存在 KV 里的公告和检查结果
+src/admin.ts、.html  后台页（文字在 src/admin-copy.ts，登录校验在 src/access.ts）
 src/index.ts         Worker
 test/                以上部分的测试，用 `npm test` 运行
 scripts/configure.mjs  配置 -> dist/config.json 和 wrangler.toml
+scripts/glyphs.mjs     服务可以用的图标
 scripts/preview.mjs    单文件预览
 scripts/capture.mjs    渲染 README 图片（由 .github/workflows/capture.yml 运行）
 ```
+
+## 3.0 的变化
+
+- 2.5 的街变成了广场：7 种造型的办公楼围着喷泉，楼后面是连着的后楼和过道，没有服务的位置是商场，有关联的服务之间有连接桥，
+  材质、灯光和湿路面也细致了很多。
+- 一排轮流跳动的图标代替了时间表。楼和图标都能选中服务，公告收在「全部公告」里。
+- 新增可选配置 `platform`：独立网址的状态页、每分钟一次的检查、发公告的后台页和状态接口。
+- 服务新增 `links`、`icon`、`check` 三个键，楼最多 10 栋。
+- 2.x 的配置不用改。不写 `works` 时还是那栋大楼。`copy.<语言>.street` 里的 `hint` 不再使用。
 
 ## 2.5 的变化
 

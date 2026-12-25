@@ -3,6 +3,7 @@
 //   t toon with outline   f toon with a fine outline   n toon without outline
 //   y the crown of a tree that turns with the season: white here, coloured by its material
 //   g glow, always lit    p glow that follows the service: lit when it is up, dark while it is down
+//   w a lit window: the room behind it is drawn by look.js    v the netting on a scaffold
 // People are 1.2 units tall.
 const lin = (v) => (v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4);
 const cache = new Map();
@@ -28,6 +29,23 @@ export const rnd = (seed) => {
   let s = seed;
   return () => (s = (s * 16807) % 2147483647) / 2147483647;
 };
+
+// What a colour is made of: a number that look.js draws (stone, brick, asphalt ...). Anything not named is plain paint.
+const MADE = {
+  1: "c4b8a2 aca08c b9a68c a08d74 c9a578 b08d64 6f727c d0c2a8 6f675b 5e5a54 655c50 857b6c 77746d 5d5b57 9a948a cbbd9f",
+  2: "9c5a45",
+  3: "b3b6ba 8f959d a7adb5 8d939b b4bbc2 9aa1a8 cdd3d8 9a9184 3c4049 4a4f58 8c8478",
+  4: "2c2f37",
+  5: "8d8375 9a9082 857b6e b9b0a0 aca392 b9bbbf e8e8e0 e0b83a 454a55",
+  6: "6b4f38 59412e a79777 6d6459 6a4c31 7d6040 59442f 6d655c 4c4a4d 3a3a42 6e5238 604630 543c28 48331f 4e3823 33251a 45311f 7a6248 6b543d 5b4632 745539 5f452f 563d29 503824 553d29 4d3623 4a3423",
+  7: "6f8797 9aa3a8 97a1ae cfd6de cbd3dd f0b01e e0692a 94604c 7d5140 7a4b36 7d8691 a2a8af 8d97a4 6d7580 39414f cbd4dc 4f8fbe 2f6b98 8d7a68 6e5a4a d9a62e 59606c b08050 2f6fb0 9aa3b0 8a939e 5f6771",
+  8: "b98f55 a87848 d9b176 8a6a48 5b4636 8d765c 4e3626",
+  9: "2b4160 34507a 2f4661 2c5560 3b3a40 3c4552 24344e 2c2b2e 263850 6f97bd 3c5674 8fc0e6 59615f",
+  10: "46683f 5c8a48 6f9a4e ffffff f0f0f0 9c9c9c",
+  11: "a9adb0 d6d2c8 bcb8ae e2ddd0 5f9c88 4d8272 d3d8dc c9a45a",
+};
+const SURF = new Map(Object.entries(MADE).flatMap(([k, v]) => v.split(" ").map((c) => [c, +k])));
+const surfaceOf = (col) => (col[0] === "y" ? 10 : SURF.get(col.slice(2)) === 10 && col[0] !== "y" && col.slice(2) === "ffffff" ? 0 : SURF.get(col.slice(2)) || 0);
 
 // Triangles collected by material kind: bag.k.t = { p, n, c }
 export class Bag {
@@ -59,21 +77,26 @@ export class Pen {
     q.s = Math.sin(a);
     return q;
   }
-  tri(col, a, b, c, na, nb, nc) {
+  tri(col, a, b, c, na, nb, nc, uv) {
     const g = cross(sub(b, a), sub(c, a));
     nb = nb || na;
     nc = nc || na;
     if (dot(g, add(add(na, nb), nc)) < 0) {
       [b, c] = [c, b];
       [nb, nc] = [nc, nb];
+      if (uv) uv = [uv[0], uv[2], uv[1]];
     }
-    const q = this.bag.k[col[0]] || (this.bag.k[col[0]] = { p: [], n: [], c: [] }),
-      v = rgb(col);
+    const q = this.bag.k[col[0]] || (this.bag.k[col[0]] = { p: [], n: [], c: [], s: [] }),
+      v = rgb(col),
+      made = surfaceOf(col);
+    let i = 0;
     for (const [P, N] of [
       [a, na],
       [b, nb],
       [c, nc],
     ]) {
+      if (uv) q.s.push(...uv[i++]);
+      else q.s.push(1, 0, made, 0);
       q.p.push(
         this.x + this.k * (P[0] * this.c + P[2] * this.s),
         this.y + this.k * P[1],
@@ -84,6 +107,21 @@ export class Pen {
     }
   }
   quad(col, a, b, c, d, n) {
+    if (col[0] === "w") {
+      // where each corner lies in the window, how wide and high it is, and a number of its own
+      const T = [n[2], 0, -n[0]],
+        U = [a, b, c, d].map((p) => dot(p, T)),
+        V = [a, b, c, d].map((p) => p[1]),
+        u0 = Math.min(...U),
+        v0 = Math.min(...V),
+        W = Math.max(...U) - u0,
+        H = Math.max(...V) - v0,
+        k = Math.floor(Math.abs(Math.sin(u0 * 12.98 + v0 * 78.23 + (this.x + a[2]) * 3.7) * 43758.5) % 97),
+        uv = U.map((u, i) => [u - u0, V[i] - v0, W, H + 10 * k]);
+      this.tri(col, a, b, c, n, n, n, [uv[0], uv[1], uv[2]]);
+      this.tri(col, a, c, d, n, n, n, [uv[0], uv[2], uv[3]]);
+      return;
+    }
     this.tri(col, a, b, c, n);
     this.tri(col, a, c, d, n);
   }

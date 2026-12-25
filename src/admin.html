@@ -1,0 +1,71 @@
+<!doctype html>
+<html lang="{{LANG}}">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex,nofollow">
+<title>{{TITLE}}</title>
+<style>
+:root{color-scheme:dark;--bg:#0a0f1e;--ink:#eef2f8;--dim:#a3aec7;--line:rgba(214,222,238,.14);--warm:#ffd9a0;--run:#ffae4d;--red:#ff7a66;--ok:#6fe0b8}
+*{box-sizing:border-box;min-width:0}body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.6 "Inter","Helvetica Neue",system-ui,-apple-system,"Hiragino Sans","Noto Sans JP","PingFang SC","Microsoft YaHei",sans-serif}
+main{max-width:1060px;margin:0 auto;padding:28px 20px 60px}h1{font-weight:300;font-size:30px;margin:0}h2{font-weight:400;font-size:19px;margin:0 0 6px}
+button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:pointer}:focus-visible{outline:2px solid var(--warm);outline-offset:3px;border-radius:4px}[hidden]{display:none!important}
+header{display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 24px;margin-bottom:28px}header span{color:var(--dim)}header a,header button{margin-left:auto}header button{margin-left:0}
+a,.l{color:var(--ink);min-height:44px;display:inline-flex;align-items:center;font-size:15px;text-decoration:underline;text-underline-offset:5px;text-decoration-color:rgba(214,222,238,.4)}a:hover,.l:hover{color:var(--warm)}
+.cols{display:grid;grid-template-columns:minmax(0,5fr) minmax(0,6fr);gap:36px 48px;align-items:start}
+form{display:grid;gap:16px}label{display:grid;gap:6px;font-size:14px;color:var(--dim)}.two{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+input,select,textarea{font:16px/1.4 inherit;font-size:16px;font-family:inherit;color:var(--ink);background:#111831;border:1px solid rgba(214,222,238,.2);border-radius:8px;padding:10px 12px;min-height:46px;width:100%}textarea{resize:vertical;min-height:74px}
+select{appearance:none;-webkit-appearance:none;padding-right:48px;text-overflow:ellipsis;background:#111831 url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='%23a3aec7' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m3.5 6 4.5 4.5L12.5 6'/%3E%3C/svg%3E") right 18px center/16px no-repeat}
+.seg{display:flex;gap:24px}.seg button{min-height:44px;color:var(--dim);border-bottom:1px solid transparent}.seg [aria-pressed=true]{color:var(--ink);border-color:var(--warm)}
+.send{min-height:48px;border-radius:8px;background:var(--warm);color:#1a1408;font-weight:500;padding:0 26px;justify-self:start}.send:disabled{opacity:.5}
+p{margin:0}.hint{font-size:14px;color:var(--dim)}#msg{min-height:26px;font-size:15px}#msg.bad{color:var(--red)}#msg.good{color:var(--ok)}
+ul{list-style:none;margin:0 0 32px;padding:0}li{border-top:1px solid var(--line);padding:12px 0}li>div{display:flex;flex-wrap:wrap;justify-content:space-between;gap:0 16px}li b{font-weight:500}li p{overflow-wrap:anywhere}time{color:var(--dim);font-size:14px;font-variant-numeric:tabular-nums}
+.s-run,.s-late{color:var(--run)}.s-down{color:var(--red)}.s-ok,.s-done{color:var(--ok)}.s-wait{color:#9fb6f5}li em{font-style:normal;font-size:14px}.acts{justify-content:flex-start;gap:0 20px}.acts .bad{color:var(--red)}
+.stop{max-width:46em;font-size:18px}.closed li b,.closed li p{color:var(--dim)}
+@media(max-width:800px){.cols{grid-template-columns:1fr}}
+</style>
+</head>
+<body><main>{{STOP}}<div id="app"></div></main>
+<script nonce="{{NONCE}}">
+const DATA={{DATA}};
+if(DATA){
+  const C=DATA.copy;let S=DATA.state,kind="plan",editing=null,removing=null,busy=false;
+  const fill=(s,n)=>s.replace("{n}",n),t=(s)=>s.slice(0,16).replace("T"," "),app=document.getElementById("app");
+  // every text goes in as text, never as HTML
+  const el=(tag,at={},...kids)=>{const e=document.createElement(tag);for(const[k,v]of Object.entries(at)){if(v===false||v==null)continue;if(k.startsWith("on"))e.addEventListener(k.slice(2),v);else if(k==="class")e.className=v;else e.setAttribute(k,v===true?"":v)}e.append(...kids.filter((x)=>x!=null));return e};
+  const name=(id)=>S.services.find((s)=>s.id===id)?.name??id,msg=el("p",{id:"msg",role:"status"}),tell=(s,k)=>{msg.textContent=s;msg.className=k};
+  async function send(cmd,said){
+    if(busy)return false;busy=true;document.querySelectorAll("button").forEach((b)=>b.disabled=true);let ok=false;
+    try{const r=await fetch(location.pathname+location.search,{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({...cmd,rev:S.rev})}),d=await r.json();if(d.state)S=d.state;ok=r.ok;tell(ok?said:d.error||C.notSaved,ok?"good":"bad")}
+    catch{tell(C.notSaved,"bad")}
+    busy=false;document.querySelectorAll("button").forEach((b)=>b.disabled=false);if(ok){editing=removing=null}lists();return ok;
+  }
+  // ---------- the form ----------
+  const work=el("select",{required:true},...S.services.map((s)=>el("option",{value:s.id},s.name))),text=el("textarea",{maxlength:200,required:true}),from=el("input",{type:"datetime-local",required:true}),
+    long=el("select",{},...[[30,"minutes",30],[60,"hours",1],[120,"hours",2],[180,"hours",3],[240,"hours",4],[360,"hours",6],[480,"hours",8],[720,"hours",12],[1440,"days",1],[2880,"days",2],[10080,"days",7]].map(([m,u,n])=>el("option",{value:m,selected:m===120},fill(C[u],n)))),
+    when=el("div",{class:"two"},el("label",{},`${C.from} (${S.zone})`,from),el("label",{},C.long,long)),hint=el("p",{class:"hint"}),go=el("button",{class:"send",type:"submit"}),
+    seg=el("div",{class:"seg"},...["plan","fault"].map((k)=>el("button",{type:"button","data-k":k,onclick:()=>{kind=k;shape()}},C[k])));
+  from.value=S.now.slice(0,14)+"00";
+  const shape=()=>{seg.querySelectorAll("button").forEach((b)=>b.setAttribute("aria-pressed",String(b.dataset.k===kind)));when.hidden=kind==="fault";from.required=kind==="plan";text.placeholder=kind==="plan"?C.whatPlan:C.whatFault;hint.textContent=kind==="plan"?C.hint:C.hintFault;go.textContent=kind==="plan"?C.send:C.sendFault};
+  const form=el("form",{onsubmit:async(e)=>{e.preventDefault();if(await send({do:"add",kind,work:work.value,text:text.value,...(kind==="plan"?{from:from.value,minutes:Number(long.value)}:{})},C.sent))text.value=""}},seg,el("label",{},C.work,work),el("label",{},C.what,text),when,hint,go,msg);
+  // ---------- the lists ----------
+  const side=el("div"),act=(label,cmd,cls)=>el("button",{class:`l ${cls||""}`,type:"button",onclick:()=>send(cmd,C.saved)},label);
+  function item(a){
+    const down=a.kind==="fault",st=a.done?"done":down?"down":a.over?"late":a.begun?"run":"wait",word=a.done?C.finished:down?C.broken:a.over?C.over:a.begun?C.running:C.planned;
+    const box=editing===a.id?el("textarea",{maxlength:200},a.text):null;
+    const acts=a.done?null:box?[el("button",{class:"l",type:"button",onclick:()=>send({do:"text",id:a.id,text:box.value},C.saved)},C.save),el("button",{class:"l",type:"button",onclick:()=>{editing=null;lists()}},C.cancel)]
+      :[a.begun?act(down?C.doneFault:C.done,{do:"done",id:a.id}):null,!down?act(C.more,{do:"more",id:a.id}):null,el("button",{class:"l",type:"button",onclick:()=>{editing=a.id;lists();side.querySelector("textarea")?.focus()}},C.edit),
+        removing===a.id?act(C.sure,{do:"remove",id:a.id},"bad"):el("button",{class:"l",type:"button",onclick:()=>{removing=a.id;lists()}},C.remove)];
+    return el("li",{},el("div",{},el("b",{},name(a.work)),el("em",{class:`s-${st}`},word)),box??el("p",{},a.text),el("time",{},down?t(a.from):((from,to)=>`${from} – ${from.slice(0,10)===to.slice(0,10)?to.slice(11):to}`)(t(a.from),t(a.done||a.until))),acts?el("div",{class:"acts"},...acts.filter(Boolean)):null);
+  }
+  function lists(){
+    const open=S.list.filter((a)=>!a.done).sort((a,b)=>a.from<b.from?-1:1),over=S.list.filter((a)=>a.done).sort((a,b)=>a.done<b.done?1:-1);
+    side.replaceChildren(el("h2",{},C.open),open.length?el("ul",{},...open.map(item)):el("ul",{},el("li",{class:"hint"},C.none)),el("h2",{},C.services),el("ul",{},...S.services.map((s)=>el("li",{},el("div",{},el("b",{},s.name),el("em",{class:`s-${s.status}`},s.note))))),
+      ...(over.length?[el("h2",{},C.closed),el("ul",{class:"closed"},...over.slice(0,20).map(item))]:[]));
+  }
+  app.append(el("header",{},el("h1",{},C.title),el("span",{},DATA.brand),el("a",{href:"/"},C.see),el("button",{class:"l",type:"button",onclick:()=>location.reload()},C.fresh)),el("div",{class:"cols"},form,side));
+  shape();lists();
+}
+</script>
+</body>
+</html>

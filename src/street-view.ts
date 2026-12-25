@@ -1,7 +1,7 @@
-// The words and the timetable of the street page. The Worker writes them into the
-// HTML, so the page reads without scripts; the scene's script then keeps the same
-// elements up to date with the same functions.
-import { type Axis, type State, type Work, axisOf, busy, needsOf, segments, statusOf } from "./schedule.ts";
+// The words of the square: its headline, the row of icons and the list of notices.
+// The Worker writes them into the HTML, so the page reads without scripts; the
+// scene's script then keeps the same elements up to date with the same functions.
+import { type State, type Work, busy, needsOf, statusOf } from "./schedule.ts";
 import type { StreetCopy } from "./street-copy.ts";
 
 export const fill = (s: string, vars: Record<string, string | number>) => s.replace(/\{(\w+)\}/g, (m, k) => String(vars[k] ?? m));
@@ -13,7 +13,7 @@ export function span(ms: number, w: StreetCopy): string {
   return parts.filter(([, n]) => n).map(([s, n]) => fill(s as string, { n })).join(" ");
 }
 
-// Times in the operator's zone: "1:40", or "10/2 1:40" when the timetable runs over days.
+// Times in the operator's zone: "1:40", or "10/2 1:40" when it is not close to now.
 export function clockOf(timeZone: string) {
   const f = new Intl.DateTimeFormat("en-US", { timeZone, year: "numeric", month: "numeric", day: "numeric", hour: "numeric", minute: "2-digit", second: "2-digit", hourCycle: "h23" });
   const parts = (t: number) => Object.fromEntries(f.formatToParts(new Date(t)).map((p) => [p.type, p.value]));
@@ -24,62 +24,100 @@ export function clockOf(timeZone: string) {
   };
 }
 export type Clock = ReturnType<typeof clockOf>;
-export const when = (t: number, c: Clock, dates: boolean) => (dates ? `${c.date(t)} ${c.hm(t)}` : c.hm(t));
+export const when = (t: number, c: Clock, now: number) => (Math.abs(t - now) > 12 * 3600e3 ? `${c.date(t)} ${c.hm(t)}` : c.hm(t));
 
-// the short words at the end of a service's row
-export function noteOf(works: Work[], w: Work, s: State, now: number, c: StreetCopy, clock: Clock, dates: boolean): string {
+// the short words about one service
+export function noteOf(works: Work[], w: Work, s: State, now: number, c: StreetCopy, clock: Clock): string {
+  if (s.status === "ok") return w.checked ? c.ok : c.quiet;
+  if (s.status === "down") return fill(c.down, { d: span(now - w.down!, c) });
   if (s.status === "done") {
     const wait = needsOf(works, w, now);
     if (wait.length) return fill(c.waitsFor, { x: wait.map((q) => q.name).join(c.sep === "，" ? "、" : c.sep) });
     if (w.doneAt !== null && w.until !== null && w.doneAt < w.until - 60e3) return fill(c.early, { d: span(w.until - w.doneAt, c) });
     return w.state === "building" ? c.live : c.done;
   }
-  if (s.status === "wait") return w.from !== null ? fill(c.starts, { t: when(w.from, clock, dates) }) : c.idle;
+  if (s.status === "wait") return w.from !== null ? fill(c.starts, { t: when(w.from, clock, now) }) : c.idle;
   if (s.status === "late") return fill(c.over, { d: span(-s.left!, c) });
   return s.left !== null ? fill(c.left, { d: span(s.left, c) }) : fill(c.step, { k: s.k + 1, n: s.n });
 }
 
+// what its notice board says, and under which heading
+export const textFor = (w: Work, s: State, c: StreetCopy) => (s.status === "down" ? w.fault || c.downText : w.content);
+export const headFor = (s: State, c: StreetCopy) => (s.status === "down" ? c.fault : c.notice);
+
 export function summaryOf(works: Work[], now: number, c: StreetCopy): string {
-  const n = { wait: 0, run: 0, late: 0, done: 0 };
+  const n = { wait: 0, run: 0, late: 0, done: 0, ok: 0, down: 0 };
   for (const w of works) n[statusOf(w, now).status]++;
   return [[c.working, n.run + n.late], [c.finished, n.done], [c.waiting, n.wait]].filter(([, k]) => k).map(([s, k]) => fill(s as string, { n: k })).join(c.sep);
 }
 
-// as in the picture: the street first, then what is under it
+// buildings first, then what is under the street
 export const inOrder = (works: Work[]) => [...works].sort((a, b) => Number(a.model !== "building") - Number(b.model !== "building"));
 
-export interface Bar { from: number; to: number; fill: number; over?: boolean } // from and to in percent of the track, fill 0..1
+// something that is over: a finished announcement, or an outage the checks saw
+export interface Past { work: string; text: string; from: number; until: number }
 
-// The bars of one row: a short one for each step, and a red one for what ran past the plan.
-export function barsOf(w: Work, s: State, now: number, axis: Axis | null): Bar[] {
-  const part = (i: number) => (s.status === "done" ? 1 : Math.max(0, Math.min(1, s.x - i)));
-  if (!axis) return w.steps.map((_, i) => ({ from: (i / s.n) * 100, to: ((i + 1) / s.n) * 100, fill: s.status === "wait" ? 0 : part(i) })); // no service has times: the steps alone
-  if (w.from === null) return [];
-  const X = (t: number) => ((t - axis.from) / (axis.to - axis.from)) * 100, end = w.doneAt ?? Infinity, out: Bar[] = [];
-  segments(w).forEach(([a, b], i) => { if (a < end) out.push({ from: X(a), to: X(Math.min(b, end)), fill: s.status === "wait" ? 0 : s.status === "late" && !w.step ? 1 : part(i) }); });
-  const past = s.status === "late" ? now : w.doneAt ?? 0;
-  if (past > w.until!) out.push({ from: X(w.until!), to: X(past), fill: 1, over: true });
-  return out;
+export interface View {
+  works: Work[];
+  now: number;
+  copy: StreetCopy;
+  timeZone: string;
+  headline?: string; // the operator's own words while maintenance is on; without them the headline says how the platform is
+  unknown?: boolean; // the store could not be read
+  past?: Past[];
+  next?: Past[]; // announced for a service that already has something else on its board
 }
 
-const pct = (n: number) => `${Math.round(n * 100) / 100}%`;
-export const barStyle = (b: Bar) => `left:${pct(b.from)};width:calc(${pct(b.to - b.from)} - 2px);--f:${pct(b.fill * 100)}`;
+// sentences one after another, each with its full stop
+const two = (c: StreetCopy, ...list: string[]) => {
+  const cjk = /[，、]/.test(c.sep), stop = (s: string) => (/[.。!！?？…]$/.test(s) ? s : s + (cjk ? "。" : "."));
+  return list.filter(Boolean).map(stop).join(cjk ? "" : " ");
+};
 
-export interface View { works: Work[]; now: number; copy: StreetCopy; timeZone: string }
+// the headline and the line under it
+export function headOf({ works, now, copy: c, timeZone, headline, unknown }: View): [string, string] {
+  const clock = clockOf(timeZone), all = works.map((w) => ({ w, s: statusOf(w, now) })), summary = summaryOf(works, now, c);
+  const down = all.filter((x) => x.s.status === "down"), work = all.filter((x) => busy(x.s)), soon = all.filter((x) => x.s.status === "wait" && x.w.from !== null).sort((a, b) => a.w.from! - b.w.from!);
+  if (down.length) {
+    const rest = all.length - down.length - work.length;
+    return [down.length === 1 ? fill(c.downTitle, { x: down[0].w.name }) : fill(c.downMany, { n: down.length }), two(c, down.length === 1 ? textFor(down[0].w, down[0].s, c) : down.map((x) => x.w.name).join(c.sep), rest ? fill(c.downRest, { n: rest }) : "")];
+  }
+  if (headline) return [headline, summary];
+  if (unknown) return [c.unknownTitle, c.unknownText];
+  if (works.every((w) => w.state === "building")) return [c.buildTitle, summary];
+  if (work.length) {
+    const ends = [...work, ...soon].map((x) => x.w.until), end = ends.every((e) => e !== null && e > now) ? Math.max(...(ends as number[])) : 0;
+    const only = work.length === 1 && !soon.length ? work[0].w.content : "";
+    return [c.workTitle, two(c, only || summary, end ? fill(c.workText, { t: when(end, clock, now) }) : "")];
+  }
+  if (soon.length) return [fill(c.soonTitle, { t: when(soon[0].w.from!, clock, now) }), two(c, soon.map((x) => x.w.name).join(c.sep), c.soonText)];
+  return [c.calmTitle, c.calmText];
+}
 
-// the whole timetable; the script draws it again only when the stretch of time changes
-export function timetable({ works, now, copy, timeZone }: View): string {
-  const clock = clockOf(timeZone), axis = axisOf(works, now, clock.offset(now)), dates = !!axis?.dates;
-  const X = (t: number) => ((t - axis!.from) / (axis!.to - axis!.from)) * 100;
+// how much of its ring is filled, 0 to 100
+export const ringOf = (s: State) => (s.status === "down" ? 100 : busy(s) ? Math.max(3, Math.round((s.status === "late" ? 1 : s.x / s.n) * 100)) : 0);
+
+// the row of icons; the script changes classes and words, never the elements
+export function dock({ works, now, copy, timeZone }: View): string {
+  const clock = clockOf(timeZone);
   let under = false;
-  const rows = inOrder(works).map((w) => {
+  const items = inOrder(works).map((w) => {
     const s = statusOf(w, now), gap = w.model !== "building" && !under && works.some((q) => q.model === "building");
     if (w.model !== "building") under = true;
-    const bars = barsOf(w, s, now, axis).map((b) => `<i${b.over ? ' class="over"' : ""} style="${barStyle(b)}"></i>`).join("");
-    const dot = axis && w.doneAt !== null ? `<s style="left:${pct(X(w.doneAt))}"></s>` : "";
-    return `<li class="row ${s.status}${gap ? " gap" : ""}" data-id="${esc(w.id)}" style="--a:${esc(w.color)}"><button class="who" type="button" aria-pressed="false">${esc(w.name)}</button><div class="track" aria-hidden="true">${bars}${dot}</div><div class="st"><b>${busy(s) ? esc(s.name) : ""}</b><em>${esc(noteOf(works, w, s, now, copy, clock, dates))}</em></div></li>`;
-  }).join("");
-  const marks = axis ? axis.marks.map((t) => `<span style="left:${pct(X(t))}">${dates && axis.marks[1] - axis.marks[0] >= 864e5 ? clock.date(t) : when(t, clock, dates)}</span>`).join("") : "";
-  const at = axis ? X(now) : -1;
-  return `<div class="ruler"${axis ? "" : " hidden"} aria-hidden="true"><div class="axis">${marks}</div></div><div class="rows"><ol aria-label="${esc(copy.table)}">${rows}</ol><div class="cur" aria-hidden="true"><div class="now"${at < 0 || at > 100 ? " hidden" : ""} style="left:${pct(at)}"><span>${clock.hm(now)}</span></div></div></div>`;
+    const g = w.icon ?? { svg: '<circle cx="12" cy="12" r="6"/>', fill: false };
+    return `<li class="${gap ? "gap " : ""}${s.status}" data-id="${esc(w.id)}" style="--a:${esc(w.color)}"><button type="button" aria-pressed="false" aria-label="${esc(`${w.name}${copy.sep}${noteOf(works, w, s, now, copy, clock)}`)}"><svg class="ring" viewBox="0 0 42 42" aria-hidden="true"><circle cx="21" cy="21" r="20"/><circle class="v" cx="21" cy="21" r="20" pathLength="100" stroke-dasharray="${ringOf(s)} 200"/></svg><svg class="g${g.fill ? " solid" : ""}" viewBox="0 0 24 24" aria-hidden="true">${g.svg}</svg></button></li>`;
+  });
+  return `<ul class="dock" id="dock" aria-label="${esc(copy.table)}">${items.join("")}</ul>`;
+}
+
+// every notice there is: what is going on or planned, then what is over
+export function notices({ works, now, copy: c, timeZone, past = [], next = [] }: View): string {
+  const clock = clockOf(timeZone), at = (t: number) => when(t, clock, now), row = (name: string, note: string, status: string, text: string, time: string) =>
+    `<li><div><b>${esc(name)}</b><em class="t-${status}">${esc(note)}</em></div><div><p>${esc(text)}</p><time>${esc(time)}</time></div></li>`;
+  const open = inOrder(works).map((w) => ({ w, s: statusOf(w, now) })).filter(({ s }) => s.status !== "ok")
+    .map(({ w, s }) => row(w.name, noteOf(works, w, s, now, c, clock), s.status, textFor(w, s, c), s.status === "down" ? at(w.down!) : w.from !== null ? `${at(w.from)} – ${at(w.until!)}` : ""));
+  const name = (p: Past) => works.find((w) => w.id === p.work)?.name ?? "";
+  open.push(...next.filter(name).map((p) => row(name(p), fill(c.starts, { t: at(p.from) }), "wait", p.text, `${at(p.from)} – ${at(p.until)}`)));
+  const over = past.filter(name).map((p) => row(name(p), c.done, "done", p.text || fill(c.outage, { d: span(p.until - p.from, c) }), at(p.from)));
+  return `${open.length ? `<ul>${open.join("")}</ul>` : `<p class="none">${esc(c.none)}</p>`}${over.length ? `<h2>${esc(c.past)}</h2><ul>${over.join("")}</ul>` : ""}`;
 }

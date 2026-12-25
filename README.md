@@ -36,10 +36,13 @@ strip of the services your platform runs.
   above the footer becomes a timeline: drag it, or press play, from the empty
   site through topping out to the finished block.
 - **Or one building for each service.** List your services under `works` and the
-  page becomes a street instead of the tower: each service is a building going
-  up with its own content, hours and steps, and the shared network and machine
-  halls are worked on underground. It also suits services that are still being
-  built. See [One building for each service](#one-building-for-each-service).
+  page becomes a square instead of the tower: each service is an office
+  building round it with its own content, hours and steps, and the shared
+  network and machine halls are worked on underground. It also suits services
+  that are still being built. See [One building for each service](#one-building-for-each-service).
+- **And a status page that is always open.** Give the square an address of its
+  own, and it shows whether every service is there, checked once a minute, and
+  the announcements you publish from an admin page. See [Status page](#status-page).
 - **Alive, but calm.** Rain, climbing tower cranes, welding sparks, traffic and
   signals, and a four-season cycle (cherry blossom, summer rain, autumn
   leaves, snow). Drag to orbit, scroll to zoom.
@@ -108,7 +111,8 @@ the generated file.
 | `notice` | Text of the notice board at the street corner: `title`, `subject`, `lines`, `eta`, `etaUnknown`, `owner`, `site`; `{brand}` and `{end}` are filled in. `address` is accepted but no longer shown (it was the street plate in 1.x) |
 | `services` | `[{ icon, name }]`, where `icon` is a [Simple Icons](https://simpleicons.org) slug |
 | `scene` | Optional. `mode`: which mode a visitor starts in, `"clock"` (default: the tower follows the window) or `"free"` (the visitor drags a timeline). `switch`: show the visitor's mode switch at the top right (default `true`; `false` keeps everyone in `mode`) |
-| `works` | Optional. One entry for each service; the page becomes a street, see [below](#one-building-for-each-service) |
+| `works` | Optional. One entry for each service; the page becomes a square, see [below](#one-building-for-each-service) |
+| `platform` | Optional, needs `works`. An address of its own for the square, open at all times, see [Status page](#status-page) |
 
 To add a language, add an entry to `copy` keyed by its BCP 47 tag (`pt-BR`,
 `it`, ...). Dates use built-in formats for ja, zh, ko and en and
@@ -144,11 +148,14 @@ in both modes. Without WebGL the switch and timeline are not shown.
 
 ## One building for each service
 
-![The street page: five buildings, the shared tunnel and two machine halls, with the timetable below](docs/street.png)
+![The square: five office buildings and a shopping house round a fountain, the tunnel and two machine halls below, a row of icons at the bottom left](docs/street.png)
 
-With `works` in the config the page shows a street: every service is its own
-building site with its own steps, and a timetable below the model shows all of
-them. `maintenance.street.example.json` is a complete example with eight made-up
+With `works` in the config the page shows a square with a fountain: every
+service is an office building with its own steps, and an icon in the row at the
+bottom. The building and its icon are the same choice: click either to go there.
+Places that no service takes are shopping houses. The fountain is warm white
+when all is well, orange during works and red when something is late or out of
+order. `maintenance.street.example.json` is a complete example with eight made-up
 services:
 
 ```bash
@@ -170,18 +177,20 @@ MAINTENANCE_CONFIG=maintenance.street.example.json npm run build && npm run prev
 |---|---|
 | `id` | Required. Letters, digits, `-` and `_` |
 | `name`, `content` | The service, and what is being done to it: the two lines on its notice board. One text, or one for each language. `name` is required |
-| `model` | `"building"` (default, up to 7), `"room"`: a machine hall under the street, for databases and compute (up to 3), or `"network"`: the tunnel everything shares (1) |
+| `model` | `"building"` (default, up to 10), `"room"`: a machine hall under the street, for databases and compute (up to 3), or `"network"`: the tunnel everything shares (1) |
 | `state` | `"maintenance"` (default), or `"building"` for a service that is still in development |
 | `from`, `until` | Its own times, ISO 8601. In maintenance they default to the page's `from` and `until` |
 | `steps` | 2 to 8 `{ name, minutes }`, in order; `minutes` is each step's share of the time. Without it the six steps of the model are used, named in the visitor's language |
 | `step`, `percent` | Fixes the current step (from 1), and how far into it, instead of reading them off the clock. This is how a service without dates shows its progress |
 | `done` | `true`, or the time it was finished |
 | `uses` | Ids of the halls a building runs on (default: all). A finished building keeps its lights off until the network and these halls are finished too |
-| `look`, `color` | Which of the seven buildings (0 to 6) and its colour (`#rrggbb`). By default both go in order |
+| `links` | Ids of other buildings it belongs together with. Two linked services that stand next to each other get a glass bridge, lit while both are fine. The buildings stand in the order of the config |
+| `icon` | Its icon: `app`, `web`, `login`, `user`, `orders`, `shop`, `search`, `support`, `mail`, `chat`, `bell`, `files`, `video`, `learn`, `chart`, `code`, `shield`, `network`, `database`, `compute`, `building`, or a [Simple Icons](https://simpleicons.org) slug. Default: the one with the name of its `id`, else the one for its `model` |
+| `check` | An address to ask every minute, see [Status page](#status-page) |
+| `look`, `color` | Which of the seven office shapes (0 to 6) and its colour (`#rrggbb`). By default both go in order |
 
 - **Time alone never finishes a service.** At its planned end the building waits
-  with the lights off, and the timetable counts the overrun, until you mark it
-  done.
+  with the lights off, and the page counts the overrun, until you mark it done.
 - **On the day**, set the Worker variable `MAINTENANCE_WORKS` in the dashboard
   instead of deploying: `login=done, db+30m, cpu=4` finishes `login`, moves the
   end of `db` by 30 minutes and puts `cpu` at step 4. Open pages pick it up
@@ -192,15 +201,82 @@ MAINTENANCE_CONFIG=maintenance.street.example.json npm run build && npm run prev
   still get the 503.
 - **Notice boards.** The only text in the model is on the notice board beside
   each site, at real-life size. Click a building, scroll with Ctrl held, pinch,
-  or use the + and − buttons to go closer and read it. The timetable shows the
-  progress and cannot be dragged.
-- **What the street page doesn't use:** `notice`, `scene`, and from `copy` the
+  or use the + and − buttons to go closer and read it. "All notices" at the top lists
+  everything in words.
+- **What the square doesn't use:** `notice`, `scene`, and from `copy` the
   keys `status`, `eyebrow`, `etaLabel`, `soon`, `left`, `hint` and `timeline`.
   Its own words are built in for the eight languages; override them with
   `copy.<language>.street` (keys in `src/street-copy.ts`).
 
-In the preview, `?progress=` runs from 0 to 1.2 over the whole timetable;
+In the preview, `?progress=` runs from 0 to 1.2 over the whole of the planned time;
 `?season=` and `?still=1` work as below.
+
+## Status page
+
+With `platform` the same Worker also answers at an address of its own, at all
+times. It runs on Cloudflare and not inside your platform, so it stays up when
+everything else is down. The maintenance switch keeps working as before on your
+other hostnames, and shows the same announcements.
+
+```json
+"platform": {
+  "host": "status.example.com",
+  "kv": "0f2ac74b498b48028cb68387c421e279",
+  "access": { "team": "your-team", "aud": "the 64 characters of the Audience tag" }
+},
+"works": [
+  { "id": "login", "name": "Sign-in", "check": "https://login.example.com/healthz", "links": ["orders"] },
+  { "id": "orders", "name": "Orders", "check": "https://api.example.com/healthz" }
+]
+```
+
+| Key | Meaning |
+|---|---|
+| `platform.host` | The address. Its zone must be in your Cloudflare account. The deploy makes the DNS record and the certificate; an existing CNAME record of that name has to be deleted first |
+| `platform.kv` | Id of a KV namespace for the announcements and the check results. Without it the page only knows the config |
+| `platform.access` | Cloudflare Access in front of the admin page: `team` is the part before `.cloudflareaccess.com`. Without it `/admin` lets nobody in |
+
+**Set it up once:**
+
+1. Run `npx wrangler kv namespace create STATUS` and put the id it prints into `platform.kv`.
+2. In the Cloudflare dashboard open Zero Trust > Access controls > Applications and add a
+   self-hosted application for your address with the path `admin`. Add a policy that allows your own
+   e-mail address.
+3. Edit that application and copy the Application Audience (AUD) tag under Additional settings into
+   `platform.access.aud`, and your team name into `platform.access.team`.
+4. Run `npm run off` or `npm run on`, whichever is in force now.
+
+**Checks.** A Cron Trigger asks every `check` address once a minute. An answer with a status from 200
+to 399 within 10 seconds is fine. After three misses in a row the building goes dark, the page says
+since when, and one good answer brings it back. Nothing counts as a miss while the service is being
+worked on or maintenance is on. A service without `check` says "No faults reported" instead of
+"Working". Allow for a minute or two more, because KV takes up to a minute to show a change everywhere.
+
+**Announcements.** Open `/admin` on the page's address. A plan shows on the notice board at once, and
+work starts by itself at its time. Press "Mark as done" when it is over: time alone never finishes it.
+A fault puts the lights out at once and stays until you press "It is back". Text is shown as you write
+it, in one language. The page keeps closed announcements for 60 days. While `platform` is in use,
+`from`, `until` and `MAINTENANCE_WORKS` count only while maintenance is on.
+
+**For your own pages.** `GET https://<host>/__maintenance/status.json` can be read from any site
+(`?lang=` picks the language):
+
+```json
+{ "platform": "Example Cloud", "status": "maintenance", "updated": "2026-10-01T01:30:00.000Z",
+  "services": [
+    { "id": "login", "name": "Sign-in", "status": "ok", "checked": true },
+    { "id": "orders", "name": "Orders", "status": "maintenance", "checked": true, "text": "Moving to a new payment channel",
+      "from": "2026-10-01T01:00:00.000Z", "until": "2026-10-01T03:00:00.000Z", "overdue": false,
+      "step": { "name": "Scaffold up", "number": 2, "of": 6 } } ] }
+```
+
+`status` of a service is `ok`, `planned`, `maintenance`, `building` or `down`; that of the platform is
+`ok`, `maintenance`, `building`, `down`, or `unknown` when the store cannot be read.
+
+**Free plan.** The check runs 1,440 times a day and writes to KV only when something
+changes, plus once every half hour. KV's free plan allows 1,000 writes and 100,000 reads a day.
+
+`npm run preview -- <platform.host> <language>` shows it on an ordinary day.
 
 ## Preview options
 
@@ -229,20 +305,39 @@ scene/district.js    the business district around the block, and the station bel
 scene/works.js       the building site: yards, machines, hoarding, street works
 scene/dining.js      the restaurants and convenience stores on the ground floors
 scene/timeline.js    the free-mode timeline
-scene/street.js      the street page: timetable, zoom, notice boards
-scene/street/        its three.js scene: the buildings, the halls, the tunnel, the boards
+scene/street.js      the page of the square: icons, notices, zoom, news once a minute
+scene/street/        its three.js scene: the offices, the shops, the bridges, the halls, the tunnel, the boards
 scene/overlay.js     service strip, clock, countdown, film grain
 src/page.html        the page template
 src/render.ts        renders the page (shared by the Worker and the preview)
 src/timeline-copy.ts words for the mode switch and timeline, per language
 src/schedule.ts      a service's times, steps and state
-src/street.html      the street page's template (words in src/street-copy.ts, timetable in src/street-view.ts)
+src/street.html      the square's template (words in src/street-copy.ts, icons and notices in src/street-view.ts)
+src/status.ts        what the status API answers
+src/checks.ts        the check that runs every minute
+src/store.ts         announcements and check results in KV
+src/admin.ts, .html  the admin page (words in src/admin-copy.ts, sign-in in src/access.ts)
 src/index.ts         the Worker
 test/                tests of the above, `npm test`
 scripts/configure.mjs  config -> dist/config.json + wrangler.toml
+scripts/glyphs.mjs     the icons a service can carry
 scripts/preview.mjs    single-file preview
 scripts/capture.mjs    README pictures (run by .github/workflows/capture.yml)
 ```
+
+## Changes in 3.0
+
+- The street of 2.5 is now a square: seven shapes of office buildings round a
+  fountain, wings behind them with passages in between, shopping houses where
+  there is no service, bridges between linked services, and surfaces, lamps and
+  a wet road drawn in far more detail.
+- A row of icons, one of them moving at a time, takes the place of the
+  timetable. Buildings and icons select a service. All notices are in a sheet.
+- New optional `platform`: a status page at an address of its own, checks every
+  minute, an admin page for announcements and a status API.
+- New keys for a service: `links`, `icon` and `check`. Up to 10 buildings.
+- 2.x configs work unchanged. Without `works` the page is still the tower.
+  `copy.<language>.street` no longer uses `hint`.
 
 ## Changes in 2.5
 

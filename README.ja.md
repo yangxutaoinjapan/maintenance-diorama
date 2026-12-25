@@ -29,8 +29,10 @@ Cloudflare Worker で配信する、映画のワンシーンのようなメン�
 - **自分で建てることも。** 右上の切り替えで「時間どおり」と「自由に見る」を選べます。
   自由に見るモードでは、フッター上の細い線がタイムラインになり、ドラッグするか再生ボタンで、更地から上棟、街区の完成までを見られます。
 - **サービスごとに 1 棟建てることも。** 設定の `works` にサービスを並べると、1 棟のビルの代わりに
-  通りが現れます。サービスごとに作業内容、時間、工程を持つ現場があり、共用のネットワークと機械室は
+  広場が現れます。サービスごとに作業内容、時間、工程を持つオフィスビルがあり、共用のネットワークと機械室は
   地下で工事します。開発中のサービスにも使えます。[サービスごとに 1 棟](#サービスごとに-1-棟)を参照。
+- **いつでも見られる状態ページにも。** 広場に専用のアドレスを付けると、各サービスを 1 分ごとに確認し、
+  管理ページから出したお知らせも表示します。[状態ページ](#状態ページ)を参照。
 - **静かに動く。** 雨、ビルとともに伸びるタワークレーン、溶接の火花、車と信号、
   そして四季（桜、夏の雨、紅葉、雪）。
   ドラッグで回転、スクロールで拡大。
@@ -98,7 +100,8 @@ MAINTENANCE_CONFIG=../ops/maintenance.config.json npm run on
 | `notice` | 街角の告示板の文言：`title`、`subject`、`lines`、`eta`、`etaUnknown`、`owner`、`site`。`{brand}` と `{end}` が置き換わります。`address` は 1.x の電柱の住所表示で、2.0 では表示されません（書いてあっても問題ありません） |
 | `services` | `[{ icon, name }]`。`icon` は [Simple Icons](https://simpleicons.org) のスラッグ |
 | `scene` | 省略可。`mode`：訪問者が最初に見るモード。`"clock"`（既定。メンテナンスの時間どおりに建つ）または `"free"`（訪問者がタイムラインを動かす）。`switch`：右上に切り替えを出すか（既定 `true`。`false` なら全員 `mode` のまま） |
-| `works` | 省略可。サービスごとに 1 項目。書くとページが通りの表示になります。[下記](#サービスごとに-1-棟)を参照 |
+| `works` | 省略可。サービスごとに 1 項目。書くとページが広場の表示になります。[下記](#サービスごとに-1-棟)を参照 |
+| `platform` | 省略可。`works` と一緒に使います。広場に、いつでも見られる専用のアドレスを付けます。[状態ページ](#状態ページ)を参照 |
 
 言語を追加するには、BCP 47 のタグ（`pt-BR`、`it` など）をキーにして `copy` に
 項目を足します。日付は ja・zh・ko・en は専用の書式、それ以外は
@@ -121,10 +124,12 @@ MAINTENANCE_CONFIG=../ops/maintenance.config.json npm run on
 
 ## サービスごとに 1 棟
 
-![通りのページ：5 棟の建物、共用のトンネル、2 つの機械室と、その下の予定表](docs/street.png)
+![広場のページ：噴水を囲む 5 棟のオフィスビルと商業施設、地下のトンネルと 2 つの機械室、左下にアイコンの列](docs/street.png)
 
-設定に `works` があると、ページは通りの表示になります。サービスごとに現場があり、それぞれの工程で工事が進みます。
-模型の下の予定表には全サービスが並びます。`maintenance.street.example.json` は架空の 8 サービスを載せた設定例です。
+設定に `works` があると、ページは噴水のある広場の表示になります。サービスごとにオフィスビルがあり、それぞれの工程で工事が進みます。
+下のアイコンの列にも同じサービスが並び、ビルとアイコンのどちらをクリックしても近づけます。サービスのない場所は商業施設です。
+噴水は、すべて正常なら暖かい白、工事中はオレンジ、予定超過や障害があると赤になります。
+`maintenance.street.example.json` は架空の 8 サービスを載せた設定例です。
 
 ```bash
 MAINTENANCE_CONFIG=maintenance.street.example.json npm run build && npm run preview
@@ -145,27 +150,88 @@ MAINTENANCE_CONFIG=maintenance.street.example.json npm run build && npm run prev
 |---|---|
 | `id` | 必須。英数字、`-`、`_` |
 | `name`、`content` | サービス名と作業内容。お知らせ看板の 2 行になります。文字列ひとつ、または言語ごとに書けます。`name` は必須 |
-| `model` | `"building"`（既定。通りの建物、7 棟まで）、`"room"`（地下の機械室。データベースや計算基盤向け、3 室まで）、`"network"`（全体で共用する地下トンネル、1 本） |
+| `model` | `"building"`（既定。広場のビル、10 棟まで）、`"room"`（地下の機械室。データベースや計算基盤向け、3 室まで）、`"network"`（全体で共用する地下トンネル、1 本） |
 | `state` | `"maintenance"`（既定）、または開発中のサービスなら `"building"` |
 | `from`、`until` | そのサービスの開始と終了（ISO 8601）。メンテナンス中のサービスで省略するとページの `from` と `until` を使います |
 | `steps` | 2〜8 個の `{ name, minutes }` を順番に。`minutes` は各工程が占める時間の割合です。省略するとモデルの 6 工程を、訪問者の言語の名前で使います |
 | `step`、`percent` | 今の工程（1 から）と、その進み具合を直接指定します。時刻からは計算しません。日付のないサービスはこれで進捗を示します |
 | `done` | `true`、または完了した時刻 |
 | `uses` | その建物が使う機械室の `id`（既定はすべて）。建物が完成しても、ネットワークとこれらの機械室が終わるまで明かりはつきません |
-| `look`、`color` | 7 種類の建物のどれか（0〜6）と色（`#rrggbb`）。既定はどちらも順番どおり |
+| `links` | 関係のあるほかのビルの `id`。隣り合っていればガラスの橋でつながり、両方が正常なら明かりがつきます。ビルは設定の順に並びます |
+| `icon` | アイコン。`app`、`web`、`login`、`user`、`orders`、`shop`、`search`、`support`、`mail`、`chat`、`bell`、`files`、`video`、`learn`、`chart`、`code`、`shield`、`network`、`database`、`compute`、`building`、または [Simple Icons](https://simpleicons.org) のスラッグ。省略すると `id` と同じ名前のもの、なければ `model` に合うもの |
+| `check` | 1 分ごとに確認するアドレス。[状態ページ](#状態ページ)を参照 |
+| `look`、`color` | 7 種類のオフィスビルのどれか（0〜6）と色（`#rrggbb`）。既定はどちらも順番どおり |
 
-- **時間が来ただけでは完了になりません。** 終了予定になると建物は明かりを消したまま待ち、予定表に超過時間が出ます。完了にするのは運用者です。
+- **時間が来ただけでは完了になりません。** 終了予定になると建物は明かりを消したまま待ち、ページに超過時間が出ます。完了にするのは運用者です。
 - **当日の変更はデプロイ不要です。** ダッシュボードで Worker 変数 `MAINTENANCE_WORKS` を設定します。`login=done, db+30m, cpu=4` なら、
   `login` は完了、`db` の終了は 30 分延長、`cpu` は 4 番目の工程になります。開いているページにも 5 分以内に反映されます。
   終わったら変数を空にしてください。残すと次のメンテナンスにも効きます。
 - **開発中のサービス。** すべてが `"building"` のときは停止しているものがないので、ページは HTTP 200 で返り、`Retry-After` も付きません。
   API や JSON のリクエストには引き続き 503 を返します。
 - **お知らせ看板。** 模型の中で文字があるのは、各現場の横に立つ実物大の看板だけです。建物をクリックするか、Ctrl を押しながらスクロール、
-  ピンチ、+ と − のボタンで近づいて読めます。予定表は進み具合を示すだけで、ドラッグはできません。
+  ピンチ、+ と − のボタンで近づいて読めます。右上の「お知らせ一覧」には、すべてが文章で並びます。
 - **このページで使わない設定：** `notice`、`scene`、`copy` の `status`、`eyebrow`、`etaLabel`、`soon`、`left`、`hint`、`timeline`。
   専用の文言は 8 言語を組み込み済みで、`copy.<言語>.street` で変えられます（キーは `src/street-copy.ts`）。
 
-プレビューの `?progress=` は 0〜1.2 で予定表全体に対応します。`?season=` と `?still=1` は下記と同じです。
+プレビューの `?progress=` は 0〜1.2 で予定の時間全体に対応します。`?season=` と `?still=1` は下記と同じです。
+
+## 状態ページ
+
+`platform` を書くと、同じ Worker が専用のアドレスでもいつでもこのページを返します。Cloudflare 上で動き、お使いのサービス基盤の中には
+ないので、基盤がすべて止まっても表示されます。ほかのホストのメンテナンス切り替えはこれまでどおりで、同じお知らせが表示されます。
+
+```json
+"platform": {
+  "host": "status.example.com",
+  "kv": "0f2ac74b498b48028cb68387c421e279",
+  "access": { "team": "your-team", "aud": "Audience タグの 64 文字" }
+},
+"works": [
+  { "id": "login", "name": "ログイン", "check": "https://login.example.com/healthz", "links": ["orders"] },
+  { "id": "orders", "name": "注文と決済", "check": "https://api.example.com/healthz" }
+]
+```
+
+| キー | 内容 |
+|---|---|
+| `platform.host` | アドレス。そのゾーンが自分の Cloudflare アカウントにある必要があります。DNS レコードと証明書はデプロイ時に作られます。同じ名前の CNAME レコードがあれば、先に削除してください |
+| `platform.kv` | お知らせと確認結果を置く KV 名前空間の id。なければ、ページは設定に書いた内容だけを表示します |
+| `platform.access` | 管理ページの前に置く Cloudflare Access。`team` は `.cloudflareaccess.com` の前の部分です。なければ `/admin` にはだれも入れません |
+
+**最初に一度だけ設定します。**
+
+1. `npx wrangler kv namespace create STATUS` を実行し、表示された id を `platform.kv` に書きます。
+2. Cloudflare のダッシュボードで Zero Trust > Access controls > Applications を開き、self-hosted のアプリケーションを追加します。
+   ドメインは状態ページのアドレス、パスは `admin` にし、自分のメールアドレスだけを許可するポリシーを付けます。
+3. そのアプリケーションを編集し、Additional settings の Application Audience (AUD) タグを `platform.access.aud` に、チーム名を `platform.access.team` に書きます。
+4. `npm run off` か `npm run on` のうち、いまの状態に合うほうを実行します。
+
+**確認。** 1 分ごとに各 `check` のアドレスへアクセスし、10 秒以内に 200〜399 が返れば正常です。3 回続けて失敗するとそのビルの明かりが消え、
+いつからかがページに出ます。1 回つながれば元に戻ります。作業中のサービスや、メンテナンスを有効にしている間の失敗は障害に数えません。
+`check` のないサービスは「正常に動いています」ではなく「障害の報告はありません」と表示します。KV の変更が行き渡るまで最大 1 分かかるため、
+実際には 1〜2 分遅れることがあります。
+
+**お知らせ。** 状態ページのアドレスの `/admin` を開きます。予告はすぐに看板に出て、時刻になると工事が始まります。終わったら「作業を完了にする」を押してください。
+時間が来ただけでは完了になりません。障害の説明を出すとすぐに明かりが消え、「復旧した」を押すまで続きます。文は書いたとおりに、ひとつの言語で表示されます。
+終わったお知らせは 60 日間残ります。`platform` を使う場合、`from`、`until`、`MAINTENANCE_WORKS` はメンテナンスを有効にしている間だけ効きます。
+
+**自分のページから使う。** `GET https://<アドレス>/__maintenance/status.json` はどのサイトからでも読めます（`?lang=` で言語を指定）。
+
+```json
+{ "platform": "Example Cloud", "status": "maintenance", "updated": "2026-10-01T01:30:00.000Z",
+  "services": [
+    { "id": "login", "name": "Sign-in", "status": "ok", "checked": true },
+    { "id": "orders", "name": "Orders", "status": "maintenance", "checked": true, "text": "Moving to a new payment channel",
+      "from": "2026-10-01T01:00:00.000Z", "until": "2026-10-01T03:00:00.000Z", "overdue": false,
+      "step": { "name": "Scaffold up", "number": 2, "of": 6 } } ] }
+```
+
+サービスの `status` は `ok`、`planned`、`maintenance`、`building`、`down` のいずれか、全体の `status` は `ok`、`maintenance`、`building`、`down`、
+または保存先を読めないときの `unknown` です。
+
+**無料枠。** 確認は 1 日に 1,440 回動きます。KV への書き込みは変化があったときと 30 分ごとだけです。KV の無料枠は 1 日に書き込み 1,000 回、読み取り 100,000 回です。
+
+`npm run preview -- <platform.host> <言語>` で、ふだんの表示を確認できます。
 
 ## プレビュー
 
@@ -193,20 +259,34 @@ scene/district.js    ビルの周りのビジネス街と地下の駅
 scene/works.js       工事現場：資材置き場、重機、仮囲い、道路工事
 scene/dining.js      ビルの 1 階に入る飲食店とコンビニ
 scene/timeline.js    自由に見るモードのタイムライン
-scene/street.js      通りのページ：予定表、拡大、お知らせ看板
-scene/street/        通りの three.js シーン：建物、機械室、トンネル、看板
+scene/street.js      広場のページ：アイコン、お知らせ、拡大、1 分ごとの更新
+scene/street/        広場の three.js シーン：オフィスビル、商業施設、橋、機械室、トンネル、看板
 scene/overlay.js     サービスの帯、時計、カウントダウン、フィルムグレイン
 src/page.html        ページのテンプレート
 src/render.ts        ページを描画（Worker とプレビューで共用）
 src/timeline-copy.ts 切り替えとタイムラインの各言語の文言
 src/schedule.ts      サービスごとの時間、工程、状態
-src/street.html      通りのページのテンプレート（文言は src/street-copy.ts、予定表は src/street-view.ts）
+src/street.html      広場のページのテンプレート（文言は src/street-copy.ts、アイコンとお知らせは src/street-view.ts）
+src/status.ts        状態 API の内容
+src/checks.ts        1 分ごとの確認
+src/store.ts         KV に置くお知らせと確認結果
+src/admin.ts、.html  管理ページ（文言は src/admin-copy.ts、サインインの確認は src/access.ts）
 src/index.ts         Worker
 test/                上記のテスト。`npm test` で実行
 scripts/configure.mjs  設定 -> dist/config.json と wrangler.toml
+scripts/glyphs.mjs     サービスに使えるアイコン
 scripts/preview.mjs    1 ファイルのプレビュー
 scripts/capture.mjs    README の画像を描画（.github/workflows/capture.yml で実行）
 ```
+
+## 3.0 の変更点
+
+- 2.5 の通りが広場になりました。7 種類のオフィスビルが噴水を囲み、その奥に通路をはさんで別棟が続きます。サービスのない場所は商業施設、
+  関係のあるサービスの間には橋がかかります。素材、照明、濡れた路面も細かく描くようになりました。
+- 予定表の代わりに、ひとつずつ跳ねるアイコンの列になりました。ビルとアイコンのどちらでもサービスを選べます。お知らせは「お知らせ一覧」にまとまっています。
+- 省略可の設定 `platform` を追加しました。専用アドレスの状態ページ、1 分ごとの確認、お知らせの管理ページ、状態 API です。
+- サービスのキーに `links`、`icon`、`check` を追加しました。ビルは 10 棟までです。
+- 2.x の設定はそのまま使えます。`works` を書かなければ、これまでのビルのままです。`copy.<言語>.street` の `hint` は使わなくなりました。
 
 ## 2.5 の変更点
 
