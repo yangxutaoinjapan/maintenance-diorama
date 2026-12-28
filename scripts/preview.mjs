@@ -1,13 +1,15 @@
 // Renders the real page (src/render.ts) for one host and language with the
 // scene inlined, as a single HTML file you can open without the Worker.
-//   node scripts/preview.mjs [host] [accept-language]   -> dist/preview.html
-// With the host of `platform` it is the status page on an ordinary day.
+//   node scripts/preview.mjs [host] [accept-language] [day]   -> dist/preview.html
+// With the host of `platform` it is the status page on an ordinary day; `day` shows it on
+// another one, with made-up notices: soon, work or down -> dist/preview-<day>.html
 import { build } from "esbuild";
 import { readFileSync, writeFileSync } from "node:fs";
 
 const config = JSON.parse(readFileSync("dist/config.json", "utf8"));
 const host = process.argv[2] || config.sites[0].hosts[0].replace(/^\*\./, "");
-const lang = process.argv[3] || config.defaultLanguage;
+const lang = process.argv[3] || config.defaultLanguage, day = process.argv[4] || "";
+if (day && !["calm", "soon", "work", "down"].includes(day)) { console.error("day must be calm, soon, work or down"); process.exit(1); }
 
 const r = await build({ entryPoints: ["src/render.ts"], bundle: true, format: "esm", platform: "node", write: false, loader: { ".html": "text" }, logLevel: "warning" });
 const { renderPage } = await import(`data:text/javascript;base64,${Buffer.from(r.outputFiles[0].text).toString("base64")}`);
@@ -27,8 +29,17 @@ if (config.works) {
   }
 }
 const scene = readFileSync("dist/scene.bundle.txt", "utf8").replace(/<\/script/gi, "<\\/script");
-const html = renderPage({ config, host, acceptLanguage: lang, until, from, sceneSrc: "__SCENE__", ...(host === config.platform?.host ? { open: false, live: "about:blank" } : {}) })
+// what has been announced and what the checks have found, for the other days
+function news() {
+  const t = Date.now(), at = (m) => new Date(t + m * 60e3).toISOString(), houses = config.works.filter((w) => (w.model || "building") === "building" && w.state !== "building"), rooms = config.works.filter((w) => w.model === "room");
+  const pick = (k) => houses[Math.min(houses.length - 1, k)] || config.works[0], plan = (w, a, b) => (w ? [{ id: `p-${w.id}`, work: w.id, kind: "plan", text: "", from: at(a), until: at(b) }] : []);
+  const list = day === "soon" ? plan(pick(4), 70, 100) : day === "calm" ? [] : [...plan(pick(3), -60, 50), ...(day === "work" ? [...plan(rooms[0], -40, 30), ...plan(pick(4), 70, 100)] : [])];
+  const out = day === "down" ? { [pick(0).id]: { miss: 3, first: t - 8 * 60e3, down: t - 8 * 60e3 } } : {};
+  return { news: { rev: 1, list }, checks: { rev: 1, at: t, past: [], services: { ...Object.fromEntries(config.works.filter((w) => w.check).map((w) => [w.id, { miss: 0, first: null, down: null }])), ...out } }, unknown: false };
+}
+const html = renderPage({ config, host, acceptLanguage: lang, until, from, sceneSrc: "__SCENE__", ...(host === config.platform?.host ? { open: false, live: "about:blank", ...(day ? { known: news() } : {}) } : {}) })
   .replace(/<meta http-equiv="refresh"[^>]*>\n/, "")
   .replace('<script type="module" src="__SCENE__"></script>', () => `<script type="module">${scene}</script>`);
-writeFileSync("dist/preview.html", html);
-console.log(`dist/preview.html (${host}, ${lang}) ${(html.length / 1024).toFixed(0)} KiB`);
+const file = `dist/preview${day ? `-${day}` : ""}.html`;
+writeFileSync(file, html);
+console.log(`${file} (${host}, ${lang}) ${(html.length / 1024).toFixed(0)} KiB`);

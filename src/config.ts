@@ -40,6 +40,7 @@ export interface Service {
 export interface Platform {
   host: string; // e.g. "status.example.com"
   kv?: string; // id of the KV namespace for announcements and checks
+  redirect?: boolean; // while maintenance is on, page visits to the routes are sent there instead of getting the page in place
   access?: { team: string; aud: string }; // Cloudflare Access in front of the admin page; without it nobody gets in
 }
 

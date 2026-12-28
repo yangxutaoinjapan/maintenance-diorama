@@ -148,11 +148,20 @@ in both modes. Without WebGL the switch and timeline are not shown.
 
 ## One building for each service
 
-![The square: five office buildings and a shopping house round a fountain, the tunnel and two machine halls below, a row of icons at the bottom left](docs/street.png)
+![The square: five office buildings and a shopping house round a fountain, the tunnel and two machine halls below, the state of all services in words on the left](docs/street.png)
 
 With `works` in the config the page shows a square with a fountain: every
-service is an office building with its own steps, and an icon in the row at the
-bottom. The building and its icon are the same choice: click either to go there.
+service is an office building with its own steps, and an entry in the bar at the
+bottom left. The bar shows one service at a time, with its logo, state and time;
+"All" opens the whole list. Click a building, an entry or a notice board: the
+camera goes there and the board opens up to be read.
+
+The headline always says what is true now: that all services run, which one is
+being worked on and until when, or which one is out of order. The scene says it
+too. A dry evening with the city lit below means that nothing is wrong; during
+works or an outage it rains. A site has black and yellow stripes, lamps, cones
+and a warning sign, an outage a dark building behind red and white tape.
+
 Places that no service takes are shopping houses. The fountain is warm white
 when all is well, orange during works and red when something is late or out of
 order. `maintenance.street.example.json` is a complete example with eight made-up
@@ -185,7 +194,10 @@ MAINTENANCE_CONFIG=maintenance.street.example.json npm run build && npm run prev
 | `done` | `true`, or the time it was finished |
 | `uses` | Ids of the halls a building runs on (default: all). A finished building keeps its lights off until the network and these halls are finished too |
 | `links` | Ids of other buildings it belongs together with. Two linked services that stand next to each other get a glass bridge, lit while both are fine. The buildings stand in the order of the config |
-| `icon` | Its icon: `app`, `web`, `login`, `user`, `orders`, `shop`, `search`, `support`, `mail`, `chat`, `bell`, `files`, `video`, `learn`, `chart`, `code`, `shield`, `network`, `database`, `compute`, `building`, or a [Simple Icons](https://simpleicons.org) slug. Default: the one with the name of its `id`, else the one for its `model` |
+| `logo` | Its logo: a picture file next to the config, e.g. `"logos/login.svg"` (`.svg`, `.png`, `.webp` or `.jpg`, up to 100 KB). It stands bare on a dark picture, so an SVG on a clear ground looks best; a picture that brings its own ground gets faded edges. It is built into the Worker, so it is there while your platform is not |
+| `ground` | The colour behind the logo on the light notice board, `#rrggbb` (default `#243b6b`) |
+| `icon` | Instead of a `logo`: a [Simple Icons](https://simpleicons.org) slug, or `network`, `database` or `compute`. Without either, what is under the street gets an N, D or C, and a building the first letter of its name |
+| `url` | The service's own address. A visitor it has [sent to the page](#sending-visitors-to-the-page) goes back there |
 | `check` | An address to ask every minute, see [Status page](#status-page) |
 | `look`, `color` | Which of the seven office shapes (0 to 6) and its colour (`#rrggbb`). By default both go in order |
 
@@ -200,9 +212,9 @@ MAINTENANCE_CONFIG=maintenance.street.example.json npm run build && npm run prev
   so the page is sent with HTTP 200 and no `Retry-After`. API and JSON requests
   still get the 503.
 - **Notice boards.** The only text in the model is on the notice board beside
-  each site, at real-life size. Click a building, scroll with Ctrl held, pinch,
-  or use the + and − buttons to go closer and read it. "All notices" at the top lists
-  everything in words.
+  each site, at real-life size. "All notices" at the top lists everything in words.
+- **The headline of the config** (`copy.<language>.headline`) is only shown while
+  maintenance is on and no service is being worked on at that minute.
 - **What the square doesn't use:** `notice`, `scene`, and from `copy` the
   keys `status`, `eyebrow`, `etaLabel`, `soon`, `left`, `hint` and `timeline`.
   Its own words are built in for the eight languages; override them with
@@ -234,6 +246,7 @@ other hostnames, and shows the same announcements.
 |---|---|
 | `platform.host` | The address. Its zone must be in your Cloudflare account. The deploy makes the DNS record and the certificate; an existing CNAME record of that name has to be deleted first |
 | `platform.kv` | Id of a KV namespace for the announcements and the check results. Without it the page only knows the config |
+| `platform.redirect` | `true`: while maintenance is on, visitors of your other hostnames are sent to this address, see [below](#sending-visitors-to-the-page) (default: they get the page in place) |
 | `platform.access` | Cloudflare Access in front of the admin page: `team` is the part before `.cloudflareaccess.com`. Without it `/admin` lets nobody in |
 
 **Set it up once:**
@@ -258,6 +271,18 @@ A fault puts the lights out at once and stays until you press "It is back". Text
 it, in one language. The page keeps closed announcements for 60 days. While `platform` is in use,
 `from`, `until` and `MAINTENANCE_WORKS` count only while maintenance is on.
 
+### Sending visitors to the page
+
+All notices can live at one address. `https://<host>/?from=login` goes straight to the building of `login` and
+opens its notice board. Once the service is available again, the page takes the visitor back to its `url`
+after six seconds. It only does so when it has seen the service away and back, and at most once in five
+minutes, and it never takes an address from the link. An unknown `from` shows the whole square.
+
+- **From this Worker:** set `platform.redirect` to `true` and give each service its `url`. While maintenance is on,
+  a page visit to `login.example.com` then gets a 302 to `/?from=login`. API and JSON requests still get the
+  503 with `Retry-After`, so no program takes a closed service for an open one.
+- **From anywhere else:** let the service's own maintenance switch answer page visits with the same 302.
+
 **For your own pages.** `GET https://<host>/__maintenance/status.json` can be read from any site
 (`?lang=` picks the language):
 
@@ -276,7 +301,8 @@ it, in one language. The page keeps closed announcements for 60 days. While `pla
 **Free plan.** The check runs 1,440 times a day and writes to KV only when something
 changes, plus once every half hour. KV's free plan allows 1,000 writes and 100,000 reads a day.
 
-`npm run preview -- <platform.host> <language>` shows it on an ordinary day.
+`npm run preview -- <platform.host> <language>` shows it on an ordinary day. Add `soon`, `work` or `down` to see
+another one with made-up notices (`dist/preview-<day>.html`).
 
 ## Preview options
 
@@ -305,14 +331,14 @@ scene/district.js    the business district around the block, and the station bel
 scene/works.js       the building site: yards, machines, hoarding, street works
 scene/dining.js      the restaurants and convenience stores on the ground floors
 scene/timeline.js    the free-mode timeline
-scene/street.js      the page of the square: icons, notices, zoom, news once a minute
-scene/street/        its three.js scene: the offices, the shops, the bridges, the halls, the tunnel, the boards
+scene/street.js      the page of the square: tray, notice board, zoom, visitors sent here, news once a minute
+scene/street/        its three.js scene: the offices, the shops, the bridges, the halls, the tunnel, the boards, the warning signs, the city and sky around it
 scene/overlay.js     service strip, clock, countdown, film grain
 src/page.html        the page template
 src/render.ts        renders the page (shared by the Worker and the preview)
 src/timeline-copy.ts words for the mode switch and timeline, per language
 src/schedule.ts      a service's times, steps and state
-src/street.html      the square's template (words in src/street-copy.ts, icons and notices in src/street-view.ts)
+src/street.html      the square's template (words in src/street-copy.ts, headline, tray, boards and notices in src/street-view.ts)
 src/status.ts        what the status API answers
 src/checks.ts        the check that runs every minute
 src/store.ts         announcements and check results in KV
@@ -320,10 +346,24 @@ src/admin.ts, .html  the admin page (words in src/admin-copy.ts, sign-in in src/
 src/index.ts         the Worker
 test/                tests of the above, `npm test`
 scripts/configure.mjs  config -> dist/config.json + wrangler.toml
-scripts/glyphs.mjs     the icons a service can carry
+scripts/logos.mjs      the logo each service carries
 scripts/preview.mjs    single-file preview
 scripts/capture.mjs    README pictures (run by .github/workflows/capture.yml)
 ```
+
+## Changes in 3.1
+
+- The first screen of the square says how things are at a glance: a headline that
+  follows the real state, one mark for each kind of state, and fair weather or rain.
+- The row of icons is now a low bar that shows one service at a time and opens to
+  the whole list. Services carry their own `logo`; the drawn icons of 3.0 are gone,
+  and their names are still accepted (such a service shows its first letter).
+- A notice board opens over the scene, grown out of the one in the model.
+- Warning signs around a site, others around an outage.
+- A city at night and drifting clouds behind the model, in place of the plain gradient.
+- New keys: `logo`, `ground` and `url` for a service, `platform.redirect`, and `?from=<id>`.
+- 3.0 configs work unchanged. `copy.<language>.street` has new keys; `read`, `calmTitle`,
+  `soonTitle`, `soonText`, `workTitle` and `workText` are no longer used.
 
 ## Changes in 3.0
 

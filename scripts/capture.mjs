@@ -2,8 +2,9 @@
 //   frames/NN-<progress>-<season>.png   the build from an empty site to the finished block,
 //                                       one season per quarter (spring, summer, autumn, winter)
 //   frames/screenshot.png               the full page, part-way through the build
-// or, with CAPTURE_PAGE=street and a preview built from a config with works:
-//   frames/street-<name>.png            the whole square, a notice board up close, a phone
+// or, with CAPTURE_PAGE=street and the previews of the status page on each kind of day
+// (npm run preview -- <platform.host> <language> calm|soon|work|down):
+//   frames/street-<name>.png            the first screen, the open tray, a notice board, a phone
 // Run after `npm run build && npm run preview`. Needs Playwright and an installed
 // Chrome (the GitHub runner has one); .github/workflows/capture.yml runs it.
 // The GIF is put together from the frames afterwards (see the workflow).
@@ -15,8 +16,11 @@ const W = Number(process.env.CAPTURE_WIDTH || 1280), H = Number(process.env.CAPT
 const STEPS = Number(process.env.CAPTURE_STEPS || 32); // frames from progress 0 to 2
 // split the work over parallel jobs: this run takes every SHARDS-th frame from SHARD
 const SHARDS = Number(process.env.CAPTURE_SHARDS || 1), SHARD = Number(process.env.CAPTURE_SHARD || 0);
-const html = readFileSync("dist/preview.html");
-const server = createServer((req, res) => { res.writeHead(200, { "content-type": "text/html; charset=utf-8" }); res.end(html); });
+const server = createServer((req, res) => {
+  const [, file] = req.url.match(/^\/(preview(?:-\w+)?\.html)(?:\?|$)/) || [];
+  if (!file) { res.writeHead(404); res.end(); return; }
+  res.writeHead(200, { "content-type": "text/html; charset=utf-8" }); res.end(readFileSync(`dist/${file}`));
+});
 await new Promise((ok) => server.listen(0, "127.0.0.1", ok));
 const base = `http://127.0.0.1:${server.address().port}/preview.html`;
 
@@ -49,19 +53,35 @@ async function shot(query, file) {
 if (process.env.CAPTURE_PAGE === "street") { // the street page (one building for each service)
   const tag = process.env.CAPTURE_TAG ? `-${process.env.CAPTURE_TAG}` : "";
   let tab;
-  const look = async (name) => { await settle(60, 5000, tab); await tab.screenshot({ path: `frames/street${tag}-${name}.png` }); console.log(name); };
-  // a new tab each time: the page remembers what the visitor was looking at
-  const open = async (query, width = W, height = H) => {
-    await tab?.close(); tab = await browser.newPage({ viewport: { width, height }, deviceScaleFactor: 1 });
-    tab.on("console", (m) => { if (m.type() === "error") console.log("page error:", m.text()); });
+  const look = async (name, frames = 24) => { await settle(frames, 2500, tab); await tab.screenshot({ path: `frames/street${tag}-${name}.png` }); await apart(name); console.log(name); };
+  // a new tab each time: the page remembers what the visitor was looking at. With still=1 the camera is there at once
+  const open = async (day, query, width = W, height = H, scale = 1) => {
+    await tab?.close(); tab = await browser.newPage({ viewport: { width, height }, deviceScaleFactor: scale });
+    tab.on("console", (m) => { if (m.type() === "error" && !/about:blank|ERR_/.test(m.text())) console.log("page error:", m.text()); });
     tab.on("pageerror", (e) => { throw e; });
-    await tab.goto(`${base}?${query}`, { waitUntil: "load" });
+    await tab.goto(`${base.replace("preview.html", `preview-${day}.html`)}?${query}`, { waitUntil: "load" });
+    const wide = await tab.evaluate(() => document.documentElement.scrollWidth - innerWidth);
+    if (wide > 0) console.log(`wider than the screen by ${wide}px`);
   };
-  await open("season=spring&still=1"); await look("whole");
-  await tab.click(".dock .run button >> nth=0"); await look("focus");
-  await tab.click("#read"); await look("board");
-  await open("season=winter&still=1&progress=0.8"); await look("late");
-  await open("season=autumn&still=1", 390, 844); await look("phone");
+  // nothing that can be pressed may lie on something else that can be pressed
+  const apart = async (name) => { const over = await tab.evaluate(() => { const box = (q) => { const e = document.querySelector(q), r = e?.getBoundingClientRect(); return e && r.width && r.height && getComputedStyle(e).visibility !== "hidden" ? r : null; }, on = (a, b) => a && b && a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom; return [["#tray", ".zoom"], ["#board .paper", ".zoom"], ["#say", "#tray"], ["#say", ".head"]].filter(([a, b]) => on(box(a), box(b))).map((x) => x.join(" and ")); }); if (over.length) throw new Error(`${name}: ${over.join(", ")} overlap`); };
+  const id = (kind) => tab.evaluate((k) => document.querySelector(`.dock li:has(.t-${k})`).dataset.id, kind);
+  const all = process.env.CAPTURE_SHOTS?.split(",").filter(Boolean), on = (name) => !all?.length || all.includes(name), P = [390, 844, 2];
+  if (on("calm")) { await open("calm", "season=summer&still=1"); await look("calm"); }
+  if (on("work")) { await open("work", "season=summer&still=1"); await look("work"); await tab.click("#every"); await tab.waitForTimeout(600); await look("list", 4); }
+  if (on("down")) { await open("down", "season=summer&still=1"); await look("down"); const q = await id("down"); await open("down", `season=summer&still=1&from=${q}`); await look("down-board"); }
+  if (on("soon")) { await open("soon", "season=winter&still=1"); await look("soon"); }
+  if (on("board")) { // moving, as a visitor sees it: the whole square, then the way to the building, then its board
+    await open("work", "season=summer"); const q = await id("run"); await open("work", `season=summer&from=${q}`);
+    await tab.waitForSelector("#board:not([hidden])", { timeout: 60e3 }); await look("board", 45);
+    await tab.click("#board .x"); await tab.waitForSelector("#board", { state: "hidden" }); await tab.click("#roll"); await tab.waitForSelector("#board:not([hidden])", { timeout: 60e3 });
+  }
+  if (on("phone")) {
+    await open("calm", "season=summer&still=1", ...P); await look("phone-calm"); await tab.click("#every"); await tab.waitForTimeout(600); await look("phone-list", 4);
+    await open("work", "season=summer&still=1", ...P); await look("phone-work"); const q = await id("run"); await open("work", `season=summer&still=1&from=${q}`, ...P); await look("phone-board");
+    await open("down", "season=summer&still=1", ...P); await look("phone-down");
+    await open("calm", "season=summer&still=1", 360, 640, 2); await tab.click("#every"); await tab.waitForTimeout(600); await look("small-list", 4);
+  }
   if (await tab.evaluate(() => document.documentElement.classList.contains("off"))) throw new Error("the scene did not start");
   await browser.close(); server.close(); process.exit(0);
 }

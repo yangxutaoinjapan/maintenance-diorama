@@ -1,5 +1,5 @@
 // Reads the operator's config and writes what the Worker is built from:
-//   dist/config.json  page text, sites, pass-through hosts, resolved service icons
+//   dist/config.json  page text, sites, pass-through hosts, resolved service icons and logos
 //   dist/scene.entry.js  which scene goes into the bundle: the tower, or the square when the config has works
 //   wrangler.toml     Worker name, routes, MAINTENANCE_FROM and MAINTENANCE_UNTIL, and for `platform` its
 //                     address, KV namespace and the check that runs every minute (generated; not committed)
@@ -10,9 +10,9 @@
 //
 // Config path: $MAINTENANCE_CONFIG, else ./maintenance.config.json, else the example.
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
-import { resolve } from "node:path";
+import { dirname, resolve } from "node:path";
 import * as icons from "simple-icons";
-import { GLYPHS, iconOf } from "./glyphs.mjs";
+import { logoOf } from "./logos.mjs";
 
 const path = process.env.MAINTENANCE_CONFIG
   || (existsSync("maintenance.config.json") ? "maintenance.config.json" : "maintenance.config.example.json");
@@ -49,7 +49,7 @@ for (const [lang, c] of Object.entries(cfg.copy || {})) {
 }
 
 // ---------- works: one entry for each service (src/schedule.ts) ----------
-const works = cfg.works;
+const works = cfg.works, logos = new Map();
 if (works !== undefined) {
   if (!Array.isArray(works) || !works.length) fail("works must be a list with at least one service");
   const text = (v) => str(v) || (typeof v === "object" && v !== null && !Array.isArray(v) && Object.values(v).length > 0 && Object.values(v).every(str));
@@ -73,7 +73,11 @@ if (works !== undefined) {
     if (w.percent !== undefined && !(typeof w.percent === "number" && w.percent >= 0 && w.percent <= 100)) bad("percent must be a number from 0 to 100");
     if (w.done !== undefined && typeof w.done !== "boolean" && (!str(w.done) || isNaN(Date.parse(w.done)))) bad("done must be true, or the ISO 8601 time it was finished");
     if (w.look !== undefined && !(Number.isInteger(w.look) && w.look >= 0 && w.look <= 6)) bad("look must be a whole number from 0 to 6");
-    if (w.icon !== undefined && !iconOf(w, icons)) bad(`no icon "${w.icon}": use ${Object.keys(GLYPHS).join(", ")}, or a slug from https://simpleicons.org`);
+    const mark = logoOf(w, { dir: dirname(resolve(path)), simple: icons, lang: cfg.defaultLanguage });
+    if (mark.error) bad(mark.error);
+    logos.set(w.id, mark);
+    if (w.ground !== undefined && !/^#[0-9a-f]{6}$/i.test(w.ground)) bad("ground must be #rrggbb");
+    if (w.url !== undefined && !(str(w.url) && URL.canParse(w.url) && /^https?:$/.test(new URL(w.url).protocol))) bad("url must be an http or https address");
     if (w.check !== undefined && !(str(w.check) && URL.canParse(w.check) && /^https?:$/.test(new URL(w.check).protocol))) bad("check must be an http or https address");
     if (w.check !== undefined && !cfg.platform) bad("check needs platform: the address where the state of the services is shown");
     if (w.color !== undefined && !/^#[0-9a-f]{6}$/i.test(w.color)) bad("color must be #rrggbb");
@@ -92,6 +96,7 @@ if (site !== undefined) {
   if (!works) fail("platform needs works: the services it shows");
   if (!str(site.host) || !/^([a-z0-9]([a-z0-9-]*[a-z0-9])?\.)+[a-z]{2,}$/i.test(site.host)) fail("platform.host must be a full host name without https://, e.g. status.example.com");
   if (site.kv !== undefined && !/^[0-9a-f]{32}$/i.test(site.kv)) fail("platform.kv must be the id of a KV namespace (32 characters; `npx wrangler kv namespace create STATUS` prints it)");
+  if (site.redirect !== undefined && typeof site.redirect !== "boolean") fail("platform.redirect must be true or false");
   if (site.access !== undefined && !(/^[a-z0-9-]+$/i.test(site.access?.team || "") && /^[0-9a-f]{64}$/i.test(site.access?.aud || ""))) fail("platform.access needs team (the part before .cloudflareaccess.com) and aud (the Application Audience tag, 64 characters)");
 }
 const checks = (works || []).filter((w) => w.check).length;
@@ -107,7 +112,7 @@ mkdirSync("dist", { recursive: true });
 const out = {
   passHosts: cfg.passHosts || [], from: cfg.from || "", until: cfg.until || "", timeZone: cfg.timeZone, defaultLanguage: cfg.defaultLanguage,
   sites: cfg.sites, copy: cfg.copy, notice: cfg.notice, services, scene: cfg.scene || {},
-  ...(works ? { works: works.map((w) => ({ ...w, icon: iconOf(w, icons) })) } : {}),
+  ...(works ? { works: works.map(({ icon, ...w }) => ({ ...w, logo: logos.get(w.id) })) } : {}),
   ...(site ? { platform: site } : {}),
 };
 writeFileSync("dist/config.json", JSON.stringify(out, null, 2) + "\n");
@@ -144,5 +149,6 @@ console.log(`configured from ${resolve(path)}: ${cfg.routes.length} route(s), ${
 if (site) {
   console.log(`status page: https://${site.host} (${checks} service(s) checked every minute${checks && !site.kv ? ", once platform.kv is set" : ""})`);
   if (!site.kv) console.log("  platform.kv is not set: no announcements and no checks yet");
+  if (site.redirect) console.log("  while maintenance is on, page visits to the routes are sent there");
   if (!site.access) console.log("  platform.access is not set: /admin lets nobody in yet");
 }

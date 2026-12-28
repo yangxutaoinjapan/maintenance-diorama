@@ -13,6 +13,10 @@
 // announcements, a status API and the admin page. A Cron Trigger asks the services
 // every minute whether they are there.
 //
+// With `platform.redirect` page visits are sent there while maintenance is on
+// (302, ?from=<the service>), so that all notices are in one place. API requests
+// still get their 503.
+//
 // Hosts listed in passHosts (for example operator consoles behind an access
 // proxy, or machine endpoints) are passed through even while maintenance is on.
 import CONFIG from "../dist/config.json";
@@ -34,10 +38,24 @@ export interface Env {
 }
 
 const config = CONFIG as Config;
-const SCENE_PATH = "/__maintenance/scene.js", STATUS_PATH = "/__maintenance/status.json", PAGE_PATH = "/__maintenance/page.json";
+const SCENE_PATH = "/__maintenance/scene.js", STATUS_PATH = "/__maintenance/status.json", PAGE_PATH = "/__maintenance/page.json", LOGO_PATH = "/__maintenance/logo/";
 
 const isOn = (env: Env) => (env.MAINTENANCE || "").trim().toLowerCase() === "on";
 const scene = () => new Response(SCENE as string, { headers: { "content-type": "text/javascript; charset=utf-8", "cache-control": "public, max-age=3600" } });
+
+// The logos are part of the Worker, like the scene: they are there while everything else is not.
+const picture = new Map((config.works || []).flatMap((w) => (typeof w.logo === "object" ? [[w.id, w.logo.src] as const] : [])));
+const stamp = (s: string) => { let h = 5381; for (let i = 0; i < s.length; i++) h = (h * 33 + s.charCodeAt(i)) >>> 0; return h.toString(36); };
+const stamps = new Map([...picture].map(([id, src]) => [id, stamp(src)]));
+const logoSrc = (id: string) => `${LOGO_PATH}${id}?v=${stamps.get(id)}`;
+function logo(id: string): Response {
+  const [, type, data] = picture.get(id)?.match(/^data:([^;,]+);base64,(.*)$/s) || [];
+  if (!data) return new Response("Not found", { status: 404, headers: { "cache-control": "no-store" } });
+  return new Response(Uint8Array.from(atob(data), (c) => c.charCodeAt(0)), {
+    // an SVG opened by itself is a document: nothing in it may run
+    headers: { "content-type": type, "cache-control": "public, max-age=604800", "x-content-type-options": "nosniff", "content-security-policy": "default-src 'none'; style-src 'unsafe-inline'; sandbox" },
+  });
+}
 const sceneSrc = `${SCENE_PATH}?v=${(SCENE as string).length}`;
 
 // The platform's own address. It never answers 503: the page itself is not what is down.
@@ -47,6 +65,7 @@ async function platformPage(req: Request, env: Env, url: URL): Promise<Response>
   if (req.method === "OPTIONS" && url.pathname === STATUS_PATH) return new Response(null, { status: 204, headers: { ...all, "access-control-allow-methods": "GET, HEAD", "access-control-max-age": "86400" } });
   if (req.method !== "GET" && req.method !== "HEAD") return new Response("Method not allowed", { status: 405, headers: { allow: "GET, HEAD" } });
   if (url.pathname === SCENE_PATH) return scene();
+  if (url.pathname.startsWith(LOGO_PATH)) return logo(url.pathname.slice(LOGO_PATH.length));
   const now = Date.now(), open = isOn(env), acceptLanguage = req.headers.get("accept-language") || "", lang = pickLang(config, acceptLanguage, url.searchParams.get("lang"));
   const from = env.MAINTENANCE_FROM || config.from, until = env.MAINTENANCE_UNTIL || config.until, known = () => readAll(env.STATUS, now);
   if (url.pathname === STATUS_PATH) {
@@ -54,11 +73,11 @@ async function platformPage(req: Request, env: Env, url: URL): Promise<Response>
     return new Response(JSON.stringify(body), { headers: { ...all, "content-type": "application/json", "cache-control": "public, max-age=20" } });
   }
   if (url.pathname === PAGE_PATH) {
-    const { copy: _, timeZone: __, now: ___, ...body } = streetData({ config, lang, from, until, works: env.MAINTENANCE_WORKS, known: await known(), open, now });
+    const { copy: _, timeZone: __, now: ___, ...body } = streetData({ config, lang, from, until, works: env.MAINTENANCE_WORKS, known: await known(), open, now, logoSrc });
     return new Response(JSON.stringify(body), { headers: { "content-type": "application/json", "cache-control": "no-store" } });
   }
   if (url.pathname !== "/") return Response.redirect(new URL("/", url).href, 302);
-  const html = renderPage({ config, host: url.hostname.toLowerCase(), acceptLanguage, lang, from, until, works: env.MAINTENANCE_WORKS, known: await known(), open, now, live: PAGE_PATH, sceneSrc });
+  const html = renderPage({ config, host: url.hostname.toLowerCase(), acceptLanguage, lang, from, until, works: env.MAINTENANCE_WORKS, known: await known(), open, now, live: PAGE_PATH, logoSrc, sceneSrc });
   return new Response(html, { headers: { "content-type": "text/html; charset=utf-8", "cache-control": "no-store", "x-robots-tag": "noindex" } });
 }
 
@@ -75,6 +94,7 @@ export default {
     if (!isOn(env)) return fetch(req);
     if (config.passHosts.map((h) => h.toLowerCase()).includes(host)) return fetch(req);
     if (url.pathname === SCENE_PATH) return scene();
+    if (config.works?.length && url.pathname.startsWith(LOGO_PATH)) return logo(url.pathname.slice(LOGO_PATH.length));
 
     let until = env.MAINTENANCE_UNTIL || config.until;
     const from = env.MAINTENANCE_FROM || config.from;
@@ -100,6 +120,11 @@ export default {
         headers: { ...headers, "content-type": "application/json" },
       });
     }
+    if (config.platform?.redirect && config.works?.length && !building && (req.headers.get("accept") || "").includes("text/html")) {
+      const to = new URL(`https://${config.platform.host}/`), from = config.works.find((w) => w.url && new URL(w.url).hostname.toLowerCase() === host);
+      if (from) to.searchParams.set("from", from.id);
+      return new Response(null, { status: 302, headers: { ...headers, location: to.href } });
+    }
     const html = renderPage({
       config,
       host,
@@ -110,6 +135,7 @@ export default {
       works: env.MAINTENANCE_WORKS,
       known,
       now,
+      logoSrc,
       sceneSrc,
     });
     const type = { "content-type": "text/html; charset=utf-8" };

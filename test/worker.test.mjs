@@ -8,6 +8,8 @@ import { fileURLToPath } from "node:url";
 
 const example = JSON.parse(readFileSync(new URL("../maintenance.street.example.json", import.meta.url), "utf8"));
 const { platform, ...plain } = example;
+const { logoOf } = await import("../scripts/logos.mjs");
+plain.works = plain.works.map(({ icon, ...w }) => ({ ...w, logo: logoOf(w) })); // as scripts/configure.mjs leaves them
 const config = { ...plain, services: [] }; // most of it without the platform's own address
 registerHooks({
   resolve(spec, context, next) {
@@ -55,6 +57,38 @@ test("only services still being built: an ordinary page, but no API", () => with
   assert.equal((await get("/api/x")).status, 503);
 }));
 
+test("the logos come with the Worker, and an SVG cannot run anything", () => {
+  assert.match(logoOf({ id: "a", name: "A", logo: "missing.svg" }).error, /not there/);
+  assert.match(logoOf({ id: "a", name: "A", logo: "package.json" }).error, /must be an/);
+  assert.match(logoOf({ id: "a", name: "A", icon: "no-such" }).error, /no icon/);
+  const text = (m) => Buffer.from(m.src.split(",")[1], "base64").toString();
+  assert.ok(text(logoOf({ id: "db", name: "D", model: "room" })).includes("#a98bff"));
+  assert.ok(text(logoOf({ id: "x", name: { en: "Orders", ja: "注文" } })).includes(">O</text>"));
+  assert.ok(text(logoOf({ id: "x", name: "<b>" })).includes(">&lt;</text>"));
+  assert.ok(text(logoOf({ id: "x", name: "X", icon: "login" })).includes(">X</text>")); // a 3.0 config still builds
+});
+
+test("the logo's own address", async () => {
+  const r = await get("/__maintenance/logo/app");
+  assert.deepEqual([r.status, r.headers.get("content-type")], [200, "image/svg+xml"]);
+  assert.match(r.headers.get("content-security-policy"), /default-src 'none'.*sandbox/);
+  assert.ok((await r.text()).startsWith("<svg"));
+  assert.equal((await get("/__maintenance/logo/nobody")).status, 404);
+  assert.ok((await (await get()).text()).includes('src="/__maintenance/logo/app?v='));
+});
+
+test("with redirect, page visits go to the status page and programs still get their 503", () => withConfig({ platform: { ...platform, redirect: true } }, async () => {
+  const at = (url, accept, env = {}, init = {}) => worker.fetch(new Request(url, { headers: { accept }, ...init }), { MAINTENANCE: "on", ...env });
+  const r = await at("https://login.example.com/some/page?x=1", "text/html,*/*");
+  assert.deepEqual([r.status, r.headers.get("location"), r.headers.get("cache-control")], [302, "https://status.example.com/?from=login", "no-store"]);
+  assert.equal((await at("https://other.example.com/", "text/html")).headers.get("location"), "https://status.example.com/");
+  assert.equal((await at("https://login.example.com/", "application/json")).status, 503);
+  assert.equal((await at("https://login.example.com/api/x", "text/html")).status, 503);
+  assert.equal((await at("https://login.example.com/logo.png", "image/*")).status, 503);
+  const real = globalThis.fetch; globalThis.fetch = async () => new Response("origin");
+  try { assert.equal(await (await at("https://login.example.com/", "text/html", { MAINTENANCE: "off" })).text(), "origin"); } finally { globalThis.fetch = real; }
+}));
+
 test("off means off", async () => {
   const real = globalThis.fetch;
   globalThis.fetch = async () => new Response("origin");
@@ -72,7 +106,7 @@ const own = (more, run) => withConfig({ platform, ...more }, async () => { forge
 test("its own address is open while maintenance is off, and says that all is well", () => own({}, async () => {
   const r = await status("/", { STATUS: kvOf() }, { headers: { "accept-language": "zh" } }), html = await r.text();
   assert.equal(r.status, 200);
-  assert.ok(html.includes("一切正常") && html.includes("/__maintenance/page.json"));
+  assert.ok(html.includes("<span>8\u2009个服务</span></span> <span class=\"what\"><span>全部运行正常</span>") && html.includes("/__maintenance/page.json"));
   assert.ok(!/\{\{[A-Z_]+\}\}/.test(html));
   assert.equal((await status("/somewhere", {})).status, 302);
   assert.equal((await status("/", {}, { method: "POST" })).status, 405);
@@ -169,7 +203,7 @@ test("publishing: from the admin page to the page and the status API", () => own
   assert.equal((await status("/admin", env, post({ ...add, rev: 1, work: "nope" }, jwt))).status, 422);
   const api = await (await status("/__maintenance/status.json?lang=zh", env)).json(), login = api.services.find((x) => x.id === "login");
   assert.deepEqual([api.status, login.status, login.text], ["down", "down", "登录在抢修"]);
-  assert.ok((await (await status("/", env, { headers: { "accept-language": "zh" } })).text()).includes("登录暂时用不了"));
+  assert.ok((await (await status("/", env, { headers: { "accept-language": "zh" } })).text()).includes("<span>登录</span></span> <span class=\"what\"><span>出现故障</span>"));
   assert.equal((await (await status("/__maintenance/page.json?lang=zh", env)).json()).works.find((w) => w.id === "login").fault, "登录在抢修");
   assert.equal((await status("/admin", env, post({ do: "done", id: state.list[0].id, rev: 1 }, jwt))).status, 200);
   assert.equal((await (await status("/__maintenance/status.json", env)).json()).status, "ok");

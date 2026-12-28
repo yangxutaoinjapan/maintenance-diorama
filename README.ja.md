@@ -124,10 +124,16 @@ MAINTENANCE_CONFIG=../ops/maintenance.config.json npm run on
 
 ## サービスごとに 1 棟
 
-![広場のページ：噴水を囲む 5 棟のオフィスビルと商業施設、地下のトンネルと 2 つの機械室、左下にアイコンの列](docs/street.png)
+![広場のページ：噴水を囲む 5 棟のオフィスビルと商業施設、地下のトンネルと 2 つの機械室、左に全サービスの状態を示す文章](docs/street.png)
 
 設定に `works` があると、ページは噴水のある広場の表示になります。サービスごとにオフィスビルがあり、それぞれの工程で工事が進みます。
-下のアイコンの列にも同じサービスが並び、ビルとアイコンのどちらをクリックしても近づけます。サービスのない場所は商業施設です。
+左下のバーには、サービスのロゴ、状態、時刻がひとつずつ順に出ます。「すべて」を押すと全サービスが開きます。
+ビル、一覧、看板のどれをクリックしてもカメラが近づき、掲示板が大きく開きます。サービスのない場所は商業施設です。
+
+見出しはいつも、いま本当のことを書きます。すべて正常か、どのサービスが何時までメンテナンス中か、どのサービスに障害があるか。
+景色も同じことを伝えます。足もとに街の明かりが見える晴れた夕方なら問題なし、メンテナンス中や障害のときは雨です。
+工事中のビルには黄色と黒の縞、警告灯、コーン、標識が付き、障害のあるビルは明かりが消えて紅白のテープで囲まれます。
+
 噴水は、すべて正常なら暖かい白、工事中はオレンジ、予定超過や障害があると赤になります。
 `maintenance.street.example.json` は架空の 8 サービスを載せた設定例です。
 
@@ -158,7 +164,10 @@ MAINTENANCE_CONFIG=maintenance.street.example.json npm run build && npm run prev
 | `done` | `true`、または完了した時刻 |
 | `uses` | その建物が使う機械室の `id`（既定はすべて）。建物が完成しても、ネットワークとこれらの機械室が終わるまで明かりはつきません |
 | `links` | 関係のあるほかのビルの `id`。隣り合っていればガラスの橋でつながり、両方が正常なら明かりがつきます。ビルは設定の順に並びます |
-| `icon` | アイコン。`app`、`web`、`login`、`user`、`orders`、`shop`、`search`、`support`、`mail`、`chat`、`bell`、`files`、`video`、`learn`、`chart`、`code`、`shield`、`network`、`database`、`compute`、`building`、または [Simple Icons](https://simpleicons.org) のスラッグ。省略すると `id` と同じ名前のもの、なければ `model` に合うもの |
+| `logo` | サービスのロゴ。設定ファイルと同じ場所に置いた画像を指定します。例：`"logos/login.svg"`（`.svg`、`.png`、`.webp`、`.jpg`、100 KB まで）。暗い画面にそのまま置くので、背景が透明な SVG が最もきれいです。背景のある画像は縁をぼかします。Worker に組み込まれるため、サービスが止まっていても表示されます |
+| `ground` | 明るい掲示板に載せるときのロゴの背景色、`#rrggbb`（省略時は `#243b6b`） |
+| `icon` | `logo` の代わり。[Simple Icons](https://simpleicons.org) のスラッグ、または `network`、`database`、`compute`。どちらもなければ、地下のサービスは N・D・C、ビルは名前の頭文字になります |
+| `url` | サービス自身のアドレス。そのサービスから[案内されてきた人](#訪問者をこのページへ案内する)は、再開後にここへ戻ります |
 | `check` | 1 分ごとに確認するアドレス。[状態ページ](#状態ページ)を参照 |
 | `look`、`color` | 7 種類のオフィスビルのどれか（0〜6）と色（`#rrggbb`）。既定はどちらも順番どおり |
 
@@ -168,8 +177,8 @@ MAINTENANCE_CONFIG=maintenance.street.example.json npm run build && npm run prev
   終わったら変数を空にしてください。残すと次のメンテナンスにも効きます。
 - **開発中のサービス。** すべてが `"building"` のときは停止しているものがないので、ページは HTTP 200 で返り、`Retry-After` も付きません。
   API や JSON のリクエストには引き続き 503 を返します。
-- **お知らせ看板。** 模型の中で文字があるのは、各現場の横に立つ実物大の看板だけです。建物をクリックするか、Ctrl を押しながらスクロール、
-  ピンチ、+ と − のボタンで近づいて読めます。右上の「お知らせ一覧」には、すべてが文章で並びます。
+- **お知らせ看板。** 模型の中で文字があるのは、各現場の横に立つ実物大の看板だけです。右上の「お知らせ一覧」には、すべてが文章で並びます。
+- **設定の見出し**（`copy.<言語>.headline`）が出るのは、メンテナンスを有効にしていて、その時点で作業中のサービスがないときだけです。
 - **このページで使わない設定：** `notice`、`scene`、`copy` の `status`、`eyebrow`、`etaLabel`、`soon`、`left`、`hint`、`timeline`。
   専用の文言は 8 言語を組み込み済みで、`copy.<言語>.street` で変えられます（キーは `src/street-copy.ts`）。
 
@@ -196,6 +205,7 @@ MAINTENANCE_CONFIG=maintenance.street.example.json npm run build && npm run prev
 |---|---|
 | `platform.host` | アドレス。そのゾーンが自分の Cloudflare アカウントにある必要があります。DNS レコードと証明書はデプロイ時に作られます。同じ名前の CNAME レコードがあれば、先に削除してください |
 | `platform.kv` | お知らせと確認結果を置く KV 名前空間の id。なければ、ページは設定に書いた内容だけを表示します |
+| `platform.redirect` | `true` にすると、メンテナンスを有効にしている間、ほかのホスト名への訪問者をこのアドレスへ案内します。[下の説明](#訪問者をこのページへ案内する)を参照（省略時はその場でページを表示） |
 | `platform.access` | 管理ページの前に置く Cloudflare Access。`team` は `.cloudflareaccess.com` の前の部分です。なければ `/admin` にはだれも入れません |
 
 **最初に一度だけ設定します。**
@@ -215,6 +225,16 @@ MAINTENANCE_CONFIG=maintenance.street.example.json npm run build && npm run prev
 時間が来ただけでは完了になりません。障害の説明を出すとすぐに明かりが消え、「復旧した」を押すまで続きます。文は書いたとおりに、ひとつの言語で表示されます。
 終わったお知らせは 60 日間残ります。`platform` を使う場合、`from`、`until`、`MAINTENANCE_WORKS` はメンテナンスを有効にしている間だけ効きます。
 
+### 訪問者をこのページへ案内する
+
+お知らせをひとつのアドレスにまとめられます。`https://<アドレス>/?from=login` を開くと、`login` のビルへまっすぐ進み、掲示板が開きます。
+サービスが再開すると、6 秒後に `url` のアドレスへ戻ります。戻るのは、止まっていたサービスの再開をこのページで確かめたときだけで、5 分に 1 回までです。
+戻り先は必ず設定の値を使い、リンクの内容は使いません。知らない `from` なら広場全体を表示します。
+
+- **この Worker から：** `platform.redirect` を `true` にし、各サービスに `url` を書きます。メンテナンスを有効にしている間、`login.example.com` を開いた人は
+  302 で `/?from=login` へ移ります。API と JSON のリクエストには、これまでどおり 503 と `Retry-After` を返します。
+- **ほかの場所から：** サービス側のメンテナンス切り替えで、ページへのアクセスに同じ 302 を返してください。
+
 **自分のページから使う。** `GET https://<アドレス>/__maintenance/status.json` はどのサイトからでも読めます（`?lang=` で言語を指定）。
 
 ```json
@@ -231,7 +251,8 @@ MAINTENANCE_CONFIG=maintenance.street.example.json npm run build && npm run prev
 
 **無料枠。** 確認は 1 日に 1,440 回動きます。KV への書き込みは変化があったときと 30 分ごとだけです。KV の無料枠は 1 日に書き込み 1,000 回、読み取り 100,000 回です。
 
-`npm run preview -- <platform.host> <言語>` で、ふだんの表示を確認できます。
+`npm run preview -- <platform.host> <言語>` で、ふだんの表示を確認できます。最後に `soon`、`work`、`down` を付けると、
+予告、メンテナンス中、障害の表示を架空の内容で確認できます（`dist/preview-<day>.html`）。
 
 ## プレビュー
 
@@ -259,14 +280,14 @@ scene/district.js    ビルの周りのビジネス街と地下の駅
 scene/works.js       工事現場：資材置き場、重機、仮囲い、道路工事
 scene/dining.js      ビルの 1 階に入る飲食店とコンビニ
 scene/timeline.js    自由に見るモードのタイムライン
-scene/street.js      広場のページ：アイコン、お知らせ、拡大、1 分ごとの更新
+scene/street.js      広場のページ：バー、掲示板、拡大、案内されてきた人、1 分ごとの更新
 scene/street/        広場の three.js シーン：オフィスビル、商業施設、橋、機械室、トンネル、看板
 scene/overlay.js     サービスの帯、時計、カウントダウン、フィルムグレイン
 src/page.html        ページのテンプレート
 src/render.ts        ページを描画（Worker とプレビューで共用）
 src/timeline-copy.ts 切り替えとタイムラインの各言語の文言
 src/schedule.ts      サービスごとの時間、工程、状態
-src/street.html      広場のページのテンプレート（文言は src/street-copy.ts、アイコンとお知らせは src/street-view.ts）
+src/street.html      広場のページのテンプレート（文言は src/street-copy.ts、見出し、バー、掲示板、お知らせは src/street-view.ts）
 src/status.ts        状態 API の内容
 src/checks.ts        1 分ごとの確認
 src/store.ts         KV に置くお知らせと確認結果
@@ -274,10 +295,20 @@ src/admin.ts、.html  管理ページ（文言は src/admin-copy.ts、サイン�
 src/index.ts         Worker
 test/                上記のテスト。`npm test` で実行
 scripts/configure.mjs  設定 -> dist/config.json と wrangler.toml
-scripts/glyphs.mjs     サービスに使えるアイコン
+scripts/logos.mjs      各サービスのロゴ
 scripts/preview.mjs    1 ファイルのプレビュー
 scripts/capture.mjs    README の画像を描画（.github/workflows/capture.yml で実行）
 ```
+
+## 3.1 の変更点
+
+- 広場の最初の画面で、状態がひと目でわかるようになりました。見出しが実際の状態に合わせて変わり、状態ごとに形の違う印が付き、問題がなければ晴れ、あれば雨になります。
+- アイコンの列は低いバーになり、ひとつずつ順に表示します。押すと一覧が開きます。サービスは自分の `logo` を持ちます。3.0 の線画アイコンはなくなりましたが、名前はそのまま書けます（頭文字で表示）。
+- 掲示板が、模型の看板から大きくなって開きます。
+- 工事中と障害とで、別々の警告設備を置きました。
+- 模型の背景が、単調なグラデーションから、夜の街と流れる雲になりました。
+- 新しいキー：サービスの `logo`、`ground`、`url`、`platform.redirect`、それに `?from=<id>`。
+- 3.0 の設定はそのまま使えます。`copy.<言語>.street` に新しいキーが増え、`read`、`calmTitle`、`soonTitle`、`soonText`、`workTitle`、`workText` は使わなくなりました。
 
 ## 3.0 の変更点
 
