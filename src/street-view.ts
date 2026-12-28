@@ -123,7 +123,13 @@ export function headOf({ works, now, copy: c, timeZone, headline, unknown }: Vie
   if (headline) return { kind: "run", title: headline.split("\n"), sub: sum }; // closed, though nothing is being worked on this minute
   return { kind: "ok", title: own.length === 1 ? parts(c.okOne, { x: own[0].w.name }) : parts(c.okAll, { n: own.length }), sub: soon.length ? parts(c.soonLine, { t: at(soon[0].w.from!), x: soon[0].w.name }) : parts(c.calmText) };
 }
-export const headHtml = (h: Head) => `<div class="big">${mark(h.kind, 48)}<h1 id="title">${pieces(h.title)}</h1></div><p id="sum">${pieces(h.sub)}</p>`;
+// Two sizes: whom it is about beside the mark, then in large what is true of them, then the line that goes with it.
+// A figure stands close to the character it counts.
+const tight = (s: string) => s.replace(/(\d) (?=[\u3040-\u30ff\u3400-\u9fff])/g, "$1\u2009");
+export const headHtml = (h: Head) => {
+  const [who, ...what] = h.title.length > 1 ? h.title : ["", ...h.title];
+  return `<div class="now n-${h.kind}"><h1 id="title"><span class="who-is">${mark(h.kind, 30)}${who && `<span>${esc(tight(who.trim()))}</span>`}</span>${who ? " " : ""}<span class="what">${tight(pieces(what))}</span></h1><p id="sum">${tight(pieces(h.sub))}</p></div>`;
+};
 
 // ---------- a service's logo: it stands bare on the dark, and the state stands beside its word, never over it ----------
 const logo = (w: Work, cls = "") => `<img class="${[cls, w.soft && "soft"].filter(Boolean).join(" ")}" src="${esc(w.logo)}" alt="" draggable="false">`;

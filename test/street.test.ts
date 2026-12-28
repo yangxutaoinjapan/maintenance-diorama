@@ -128,7 +128,9 @@ test("sentences flow as one text where a language has spaces", () => {
   assert.deepEqual(headOf(v).sub, ["It should be over by about 2:00. Other services available: 1."]);
   const ja = streetCopy("ja").workOne;
   assert.deepEqual([fill(ja, { x: "lifelog" }), fill(ja, { x: "検索" }), fill("{n} 件", { n: 8 }), fill(" {n} ", { x: 1 })], ["lifelog は|メンテナンス中です", "検索は|メンテナンス中です", "8 件", " {n} "]);
-  assert.ok(headHtml({ kind: "ok", title: ["登录 ", "正常"], sub: [] }).includes("<span>登录</span> <span>正常</span>"));
+  const two = headHtml({ kind: "ok", title: ["8 件", "正常"], sub: [] }), one = headHtml({ kind: "wait", title: ["不明"], sub: [] });
+  assert.ok(two.includes('<span>8\u2009件</span></span> <span class="what"><span>正常</span></span></h1>') && one.includes('</svg></span><span class="what"><span>不明</span>'));
+  for (const lang of ["ja", "en", "zh", "zh-Hant", "ko", "es", "fr", "de"]) { const c = streetCopy(lang); for (const s of [c.okAll, c.okOne, c.workOne, c.workMany, c.downTitle, c.downMany]) assert.ok(s.split("|").length > 1, s); } // whom it is about, then what is true
 });
 
 test("the notice board of one service, and the visitor it has sent here", () => {

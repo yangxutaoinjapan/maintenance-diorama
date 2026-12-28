@@ -106,7 +106,7 @@ const own = (more, run) => withConfig({ platform, ...more }, async () => { forge
 test("its own address is open while maintenance is off, and says that all is well", () => own({}, async () => {
   const r = await status("/", { STATUS: kvOf() }, { headers: { "accept-language": "zh" } }), html = await r.text();
   assert.equal(r.status, 200);
-  assert.ok(html.includes("<span>8 个服务</span><span>全部运行正常</span>") && html.includes("/__maintenance/page.json"));
+  assert.ok(html.includes("<span>8\u2009个服务</span></span> <span class=\"what\"><span>全部运行正常</span>") && html.includes("/__maintenance/page.json"));
   assert.ok(!/\{\{[A-Z_]+\}\}/.test(html));
   assert.equal((await status("/somewhere", {})).status, 302);
   assert.equal((await status("/", {}, { method: "POST" })).status, 405);
@@ -203,7 +203,7 @@ test("publishing: from the admin page to the page and the status API", () => own
   assert.equal((await status("/admin", env, post({ ...add, rev: 1, work: "nope" }, jwt))).status, 422);
   const api = await (await status("/__maintenance/status.json?lang=zh", env)).json(), login = api.services.find((x) => x.id === "login");
   assert.deepEqual([api.status, login.status, login.text], ["down", "down", "登录在抢修"]);
-  assert.ok((await (await status("/", env, { headers: { "accept-language": "zh" } })).text()).includes("<span>登录</span><span>出现故障</span>"));
+  assert.ok((await (await status("/", env, { headers: { "accept-language": "zh" } })).text()).includes("<span>登录</span></span> <span class=\"what\"><span>出现故障</span>"));
   assert.equal((await (await status("/__maintenance/page.json?lang=zh", env)).json()).works.find((w) => w.id === "login").fault, "登录在抢修");
   assert.equal((await status("/admin", env, post({ do: "done", id: state.list[0].id, rev: 1 }, jwt))).status, 200);
   assert.equal((await (await status("/__maintenance/status.json", env)).json()).status, "ok");

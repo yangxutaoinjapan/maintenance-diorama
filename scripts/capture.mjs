@@ -53,7 +53,7 @@ async function shot(query, file) {
 if (process.env.CAPTURE_PAGE === "street") { // the street page (one building for each service)
   const tag = process.env.CAPTURE_TAG ? `-${process.env.CAPTURE_TAG}` : "";
   let tab;
-  const look = async (name, frames = 24) => { await settle(frames, 2500, tab); await tab.screenshot({ path: `frames/street${tag}-${name}.png` }); console.log(name); };
+  const look = async (name, frames = 24) => { await settle(frames, 2500, tab); await tab.screenshot({ path: `frames/street${tag}-${name}.png` }); await apart(name); console.log(name); };
   // a new tab each time: the page remembers what the visitor was looking at. With still=1 the camera is there at once
   const open = async (day, query, width = W, height = H, scale = 1) => {
     await tab?.close(); tab = await browser.newPage({ viewport: { width, height }, deviceScaleFactor: scale });
@@ -63,6 +63,8 @@ if (process.env.CAPTURE_PAGE === "street") { // the street page (one building fo
     const wide = await tab.evaluate(() => document.documentElement.scrollWidth - innerWidth);
     if (wide > 0) console.log(`wider than the screen by ${wide}px`);
   };
+  // nothing that can be pressed may lie on something else that can be pressed
+  const apart = async (name) => { const over = await tab.evaluate(() => { const box = (q) => { const e = document.querySelector(q), r = e?.getBoundingClientRect(); return e && r.width && r.height && getComputedStyle(e).visibility !== "hidden" ? r : null; }, on = (a, b) => a && b && a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom; return [["#tray", ".zoom"], ["#board .paper", ".zoom"], ["#say", "#tray"], ["#say", ".head"]].filter(([a, b]) => on(box(a), box(b))).map((x) => x.join(" and ")); }); if (over.length) throw new Error(`${name}: ${over.join(", ")} overlap`); };
   const id = (kind) => tab.evaluate((k) => document.querySelector(`.dock li:has(.t-${k})`).dataset.id, kind);
   const all = process.env.CAPTURE_SHOTS?.split(",").filter(Boolean), on = (name) => !all?.length || all.includes(name), P = [390, 844, 2];
   if (on("calm")) { await open("calm", "season=summer&still=1"); await look("calm"); }
@@ -78,6 +80,7 @@ if (process.env.CAPTURE_PAGE === "street") { // the street page (one building fo
     await open("calm", "season=summer&still=1", ...P); await look("phone-calm"); await tab.click("#every"); await tab.waitForTimeout(600); await look("phone-list", 4);
     await open("work", "season=summer&still=1", ...P); await look("phone-work"); const q = await id("run"); await open("work", `season=summer&still=1&from=${q}`, ...P); await look("phone-board");
     await open("down", "season=summer&still=1", ...P); await look("phone-down");
+    await open("calm", "season=summer&still=1", 360, 640, 2); await tab.click("#every"); await tab.waitForTimeout(600); await look("small-list", 4);
   }
   if (await tab.evaluate(() => document.documentElement.classList.contains("off"))) throw new Error("the scene did not start");
   await browser.close(); server.close(); process.exit(0);
