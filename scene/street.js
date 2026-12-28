@@ -127,7 +127,7 @@ function openBoard(id, quick, byKey) {
 }
 
 // ---------- closer and back ----------
-const offset = () => (narrow() ? [0, view.focus ? 0.17 : -0.05] : view.focus ? [-0.2, 0.03] : [-0.135, 0.03]);
+const offset = () => (narrow() ? [0, view.focus ? 0.17 : -0.085] : view.focus ? [-0.2, 0.03] : [-0.135, 0.03]);
 function focus(id, { snap = false, wait = 700, byKey = false } = {}) {
   const w = byId(id), had = view.focus;
   if (had && !w && homeward > 0) giveUp(); // closing the board while it counts down means: stay
