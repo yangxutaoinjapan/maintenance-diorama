@@ -109,10 +109,15 @@ ja、zh、ko、en 使用内置格式，其他语言使用 `Intl.DateTimeFormat`�
 
 ## 每个服务一栋楼
 
-![广场页面：五栋办公楼和一座商场围着喷泉，地下是管廊和两间机房，左下角是一排图标](docs/street.png)
+![广场页面：五栋办公楼和一座商场围着喷泉，地下是管廊和两间机房，左边用文字写明所有服务的状态](docs/street.png)
 
-配置里有 `works` 时，页面显示一个有喷泉的广场：每个服务是一栋办公楼，按自己的步骤施工，下面一排图标里也有它。
-楼和图标是同一个选择，点哪个都会走过去。没有服务的位置是商场。喷泉暖白表示一切正常，橙色表示在施工，红色表示超时或故障。
+配置里有 `works` 时，页面显示一个有喷泉的广场：每个服务是一栋办公楼，按自己的步骤施工，左下角的小条里也有它。
+小条一次显示一个服务的 LOGO、状态和时间，点「全部」展开所有服务。点楼、点列表或点公告板，镜头都会走过去，公告板放大弹出。
+
+大标题总是写当前的真实状态：全部正常、哪个服务在维护和到几点、哪个服务出了故障。画面也一样：晴朗的傍晚、脚下城市亮着灯，表示没有问题；
+维护或故障时下雨。施工的楼有黄黑条纹、警示灯、路锥和标志牌，故障的楼整栋熄灯，拉起红白警戒带。
+
+没有服务的位置是商场。喷泉暖白表示一切正常，橙色表示在施工，红色表示超时或故障。
 `maintenance.street.example.json` 是一份完整的例子，里面有 8 个虚构的服务：
 
 ```bash
@@ -142,7 +147,10 @@ MAINTENANCE_CONFIG=maintenance.street.example.json npm run build && npm run prev
 | `done` | `true`，或者完成的时间 |
 | `uses` | 这栋楼用到的机房的 `id`（默认全部）。楼完工以后，要等网络和这些机房也完工才会亮灯 |
 | `links` | 和它有关联的其他楼的 `id`。有关联又挨着的两栋楼之间会有一座玻璃桥，两边都正常时亮灯。楼按配置里的顺序排列 |
-| `icon` | 图标：`app`、`web`、`login`、`user`、`orders`、`shop`、`search`、`support`、`mail`、`chat`、`bell`、`files`、`video`、`learn`、`chart`、`code`、`shield`、`network`、`database`、`compute`、`building`，或者 [Simple Icons](https://simpleicons.org) 的 slug。不填时用和 `id` 同名的，没有同名的就按 `model` 选 |
+| `logo` | 服务的 LOGO：放在配置文件旁边的图片，例如 `"logos/login.svg"`（`.svg`、`.png`、`.webp` 或 `.jpg`，最大 100 KB）。它直接放在深色画面上，透明底的 SVG 最好看；带底色的图片会自动羽化边缘。图片打包在 Worker 里，平台停机时也能显示 |
+| `ground` | LOGO 印在浅色公告板上时的底色，`#rrggbb`（默认 `#243b6b`） |
+| `icon` | 没有 `logo` 时用：[Simple Icons](https://simpleicons.org) 的 slug，或者 `network`、`database`、`compute`。两个都不填时，地下的服务用 N、D、C，楼用名字的首字母 |
+| `url` | 服务自己的网址。从这个服务[转过来的访客](#把访客转到这个页面)恢复后会回到这里 |
 | `check` | 每分钟访问一次的检查地址，见[状态页](#状态页) |
 | `look`、`color` | 用 7 种办公楼造型里的哪一种（0 到 6）和颜色（`#rrggbb`），默认都按顺序分配 |
 
@@ -152,9 +160,8 @@ MAINTENANCE_CONFIG=maintenance.street.example.json npm run build && npm run prev
   否则下次维护还会生效。
 - **开发中的服务。** 所有服务都是 `"building"` 时，没有东西停机，所以页面以 HTTP 200 返回，也不带 `Retry-After`。
   API 和 JSON 请求仍然收到 503。
-- **公告板。** 模型上只有每处工地旁边的公告板有字，大小按现实比例。想看清楚，可以点一下楼，按住 Ctrl 滚动、
-  双指捏合，或者用 + 和 − 按钮放大。
-  右上角的「全部公告」用文字列出所有内容。
+- **公告板。** 模型上只有每处工地旁边的公告板有字，大小按现实比例。右上角的「全部公告」用文字列出所有内容。
+- **配置里的标题**（`copy.<语言>.headline`）只在维护已开启、但这一刻没有任何服务在施工时显示。
 - **这个页面用不到的配置：** `notice`、`scene`，以及 `copy` 里的 `status`、`eyebrow`、`etaLabel`、`soon`、`left`、`hint`、`timeline`。
   它自己的文字已内置 8 种语言，可以用 `copy.<语言>.street` 修改（键见 `src/street-copy.ts`）。
 
@@ -181,6 +188,7 @@ MAINTENANCE_CONFIG=maintenance.street.example.json npm run build && npm run prev
 |---|---|
 | `platform.host` | 网址。它所在的域名要在你的 Cloudflare 账号里。部署时会自动建好 DNS 记录和证书；如果这个名字已经有 CNAME 记录，要先删掉 |
 | `platform.kv` | 存公告和检查结果的 KV 命名空间的 id。不填时页面只知道配置里写的内容 |
+| `platform.redirect` | `true`：维护开启时，把其他域名的访客转到这个网址，见[下文](#把访客转到这个页面)（默认在原地显示页面） |
 | `platform.access` | 挡在后台页前面的 Cloudflare Access，`team` 是 `.cloudflareaccess.com` 前面那一段。不填时 `/admin` 谁都进不去 |
 
 **只需要设置一次：**
@@ -215,7 +223,17 @@ MAINTENANCE_CONFIG=maintenance.street.example.json npm run build && npm run prev
 
 **免费额度。** 检查每天运行 1,440 次，KV 只在有变化时写，另外每半小时写一次。KV 免费版每天可以写 1,000 次、读 100,000 次。
 
-`npm run preview -- <platform.host> <语言>` 可以预览它平时的样子。
+### 把访客转到这个页面
+
+所有公告可以集中在一个网址。`https://<host>/?from=login` 会直接走到 `login` 那栋楼，弹出它的公告板。服务恢复后，页面过 6 秒带访客回到
+它的 `url`。只有页面亲眼看到服务停过又恢复才会这样做，5 分钟内最多一次，而且回去的网址只取配置，不从链接里读。`from` 认不出来时显示整个广场。
+
+- **由这个 Worker 转：** 把 `platform.redirect` 设为 `true`，并给每个服务填 `url`。维护开启时，打开 `login.example.com` 的访客会收到 302，转到
+  `/?from=login`。接口和 JSON 请求仍然收到 503 和 `Retry-After`，程序不会误以为服务正常。
+- **由别处转：** 让服务自己的维护开关对页面访问返回同样的 302。
+
+`npm run preview -- <platform.host> <语言>` 可以预览它平时的样子。后面加 `soon`、`work` 或 `down`，可以看有预告、维护中、出故障的样子
+（内容是假的，写到 `dist/preview-<day>.html`）。
 
 ## 预览
 
@@ -242,14 +260,14 @@ scene/district.js    大楼周围的商务区和地下车站
 scene/works.js       工地：堆场、机械、围挡、道路施工
 scene/dining.js      开在写字楼首层的餐厅和便利店
 scene/timeline.js    自由浏览的时间轴
-scene/street.js      广场页面：图标、公告、缩放、每分钟取一次新状态
+scene/street.js      广场页面：底部小条、公告板、缩放、转过来的访客、每分钟取一次新状态
 scene/street/        广场的 three.js 场景：办公楼、商场、连接桥、机房、管廊、公告板
 scene/overlay.js     服务图标条、时钟、倒计时、胶片颗粒
 src/page.html        页面模板
 src/render.ts        渲染页面（Worker 和预览共用）
 src/timeline-copy.ts 切换按钮和时间轴的各语言文字
 src/schedule.ts      每个服务的时间、步骤和状态
-src/street.html      广场页面模板（文字在 src/street-copy.ts，图标和公告在 src/street-view.ts）
+src/street.html      广场页面模板（文字在 src/street-copy.ts，标题、小条、公告板和公告在 src/street-view.ts）
 src/status.ts        状态接口返回的内容
 src/checks.ts        每分钟一次的检查
 src/store.ts         存在 KV 里的公告和检查结果
@@ -257,10 +275,20 @@ src/admin.ts、.html  后台页（文字在 src/admin-copy.ts，登录校验在 
 src/index.ts         Worker
 test/                以上部分的测试，用 `npm test` 运行
 scripts/configure.mjs  配置 -> dist/config.json 和 wrangler.toml
-scripts/glyphs.mjs     服务可以用的图标
+scripts/logos.mjs      每个服务的 LOGO
 scripts/preview.mjs    单文件预览
 scripts/capture.mjs    渲染 README 图片（由 .github/workflows/capture.yml 运行）
 ```
+
+## 3.1 的变化
+
+- 广场的首屏一眼就能看清状态：标题跟着真实状态变，每种状态有自己的标记，没事是晴天，有事下雨。
+- 一排图标换成一条低矮的小条，一次显示一个服务，点开才展开全部。服务用自己的 `logo`；3.0 的线条图标去掉了，旧名字仍可以填（显示首字母）。
+- 公告板从模型里放大弹出来看。
+- 施工的楼和故障的楼各有一套警示设施。
+- 模型背后换成夜里的城市和流动的云，不再是单调的渐变。
+- 新的键：服务的 `logo`、`ground`、`url`，`platform.redirect`，以及 `?from=<id>`。
+- 3.0 的配置不用改。`copy.<语言>.street` 有新的键；`read`、`calmTitle`、`soonTitle`、`soonText`、`workTitle`、`workText` 不再使用。
 
 ## 3.0 的变化
 

@@ -4,3 +4,4 @@ node_modules
 dist
 wrangler.toml
 maintenance.config.json
+/logos

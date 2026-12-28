@@ -41,7 +41,7 @@
       "from": "2026-10-01T01:30:00+09:00", "until": "2026-10-01T04:40:00+09:00"
     },
     {
-      "id": "login", "uses": ["db"], "links": ["orders"], "check": "https://login.example.com/healthz",
+      "id": "login", "url": "https://login.example.com", "uses": ["db"], "links": ["orders"], "check": "https://login.example.com/healthz",
       "name": { "en": "Sign-in", "ja": "ログイン", "zh": "登录" },
       "content": { "en": "New certificates and risk rules", "ja": "証明書と不正検知ルールを更新します", "zh": "更新证书和风控规则" },
       "from": "2026-10-01T00:15:00+09:00", "until": "2026-10-01T02:10:00+09:00",

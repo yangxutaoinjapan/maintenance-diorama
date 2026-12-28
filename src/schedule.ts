@@ -6,7 +6,7 @@ export type Text = string | Record<string, string>; // one text, or one for each
 export type Model = "building" | "room" | "network";
 // ok: nothing planned and nothing wrong; down: its check fails, or the operator reported a fault
 export type Status = "wait" | "run" | "late" | "done" | "ok" | "down";
-export interface Icon { svg: string; fill: boolean } // the inside of a 24x24 svg, filled or drawn as lines
+export interface Logo { src: string; soft: boolean } // a data: address; soft: it brings its own ground, so its edges are faded
 
 // as the operator writes it in maintenance.config.json
 export interface WorkConfig {
@@ -24,7 +24,10 @@ export interface WorkConfig {
   uses?: string[]; // ids of the halls a building runs on (default: all of them)
   links?: string[]; // ids of the buildings it belongs together with: neighbours get a bridge
   check?: string; // a URL asked every minute; three misses in a row put the service out of order
-  icon?: string | Icon; // a name from scripts/glyphs.mjs or a Simple Icons slug; configure.mjs puts the drawing here
+  logo?: string | Logo; // a picture file next to the config; configure.mjs puts the picture here (scripts/logos.mjs)
+  ground?: string; // #rrggbb behind the logo on the light notice board
+  icon?: string; // instead of a logo: a Simple Icons slug, or "network", "database" or "compute"
+  url?: string; // where the service itself is; a visitor it has sent here goes back there
   look?: number; // which of the seven office buildings, 0 to 6 (default: in order)
   color?: string; // #rrggbb (default: in order)
 }
@@ -45,7 +48,10 @@ export interface Work {
   doneAt: number | null;
   uses: string[] | null;
   links: string[];
-  icon: Icon | null;
+  logo: string; // an address for <img>
+  soft: boolean;
+  ground: string;
+  url: string;
   look: number;
   color: string;
   live: boolean; // on the platform's own address: no plan means that all is well
@@ -83,9 +89,10 @@ export interface State {
 }
 
 // one colour for each building: its line of light, its cable through the tunnel and
-// across the square, its icon. None of them is a status colour.
+// across the square. None of them is a status colour.
 export const ACCENTS = ["#6fdcff", "#c3a2ff", "#ff93c9", "#d3f07a", "#ffe9b8", "#8fb0ff", "#ffb8a0"];
 export const UNDERGROUND = "#dfe6f2"; // the tunnel and the halls
+export const GROUND = "#243b6b"; // behind a logo on the notice board: most logos are drawn for the dark
 export const LIMITS: Record<Model, number> = { building: 7, room: 3, network: 1 };
 const MINUTE = 60e3;
 
@@ -164,7 +171,7 @@ export function resolveWorks({ works, lang, defaultLanguage, from, until, overri
       id: w.id, name: text(w.name), content: text(w.content), model, state,
       from: timed ? a : null, until: timed ? Math.max(a! + MINUTE, z! + (o.shift || 0)) : null,
       steps, step, percent: o.step === undefined ? w.percent ?? null : null, done, doneAt: done && typeof w.done === "string" ? time(w.done) : null,
-      uses: w.uses || null, links: w.links || [], icon: typeof w.icon === "object" ? w.icon : null, look, live, checked: live && !!w.check && !!check,
+      uses: w.uses || null, links: w.links || [], logo: typeof w.logo === "object" ? w.logo.src : "", soft: typeof w.logo === "object" && w.logo.soft, ground: w.ground || GROUND, url: w.url || "", look, live, checked: live && !!w.check && !!check,
       down: fault ? time(fault.from) ?? now : check?.down ?? null, fault: fault?.text || "", color: w.color || (model === "building" ? ACCENTS[look % 7] : UNDERGROUND),
     };
   });
@@ -173,7 +180,7 @@ export function resolveWorks({ works, lang, defaultLanguage, from, until, overri
 export function statusOf(w: Work, now: number): State {
   const s = planned(w, now);
   // a service that is being worked on is expected to be away; anything else that does not answer is out of order
-  return w.down !== null && !busy(s) ? { ...s, status: "down", p: 0.55, left: null } : s;
+  return w.down !== null && !busy(s) ? { ...s, status: "down", p: 6, left: null } : s;
 }
 
 function planned(w: Work, now: number): State {

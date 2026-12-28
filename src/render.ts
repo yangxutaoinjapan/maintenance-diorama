@@ -6,7 +6,7 @@ import type { Config, Copy } from "./config";
 import { lists, worksNow } from "./status.ts";
 import { type Known, NO_CHECKS, NO_NEWS } from "./store.ts";
 import { streetCopy } from "./street-copy.ts";
-import { type View, dock, esc, headOf, notices } from "./street-view.ts";
+import { type View, dock, esc, headHtml, headOf, notices, plain } from "./street-view.ts";
 import { timelineCopy } from "./timeline-copy";
 
 export function hostMatches(host: string, pattern: string): boolean {
@@ -69,6 +69,7 @@ export interface RenderInput {
   now?: number; // the moment the page is drawn for, in ms
   known?: Known; // announcements and checks (src/store.ts)
   open?: boolean; // maintenance is on (default true)
+  logoSrc?: (id: string) => string; // where a service's logo is served; without it the pictures are part of the page (the preview)
   live?: string; // at the platform's own address: where the script asks for news
   sceneSrc: string;
 }
@@ -142,19 +143,17 @@ function renderStreet(input: RenderInput): string {
   const { config, host, acceptLanguage, lang: explicit, until, live, sceneSrc } = input;
   const site = config.sites.find((s) => s.hosts.some((p) => hostMatches(host, p))) ?? config.sites[0];
   const lang = pickLang(config, acceptLanguage, explicit), c: Copy = config.copy[lang], tz = config.timeZone;
-  const data = streetData({ ...input, lang }), { copy } = data, [title, sub] = headOf(data);
+  const data = streetData({ ...input, lang }), { copy } = data, head = headOf(data);
   return put(STREET as string, {
     LANG: esc(lang),
     UNTIL_ISO: esc(until || config.until || ""),
     // while it stands in for the platform the page looks by itself whether that is back; at its own address the script keeps it up to date
     REFRESH: live ? '<noscript><meta http-equiv="refresh" content="60"></noscript>' : '<meta http-equiv="refresh" content="300">',
-    TITLE: esc(live ? site.brand : `${c.title} — ${site.brand}`),
+    TITLE: esc(live ? site.brand : `${plain(head.title)} — ${site.brand}`),
     WORDMARK: esc(site.brand),
-    HEADLINE: esc(title),
-    SUMMARY: esc(sub),
+    SAY: headHtml(head),
     SERVICES: esc(c.services),
-    ALL: esc(copy.all),
-    READ: esc(copy.read),
+    EVERY: esc(copy.every),
     NOTICES: esc(copy.notices),
     CLOSE: esc(copy.close),
     ZOOM_IN: esc(copy.zoomIn),
@@ -171,10 +170,10 @@ function renderStreet(input: RenderInput): string {
 
 // What changes while the page is open. The page's own address sends it again as
 // JSON (/__maintenance/page.json), so that the script needs no reload.
-export function streetData({ config, lang, until, from, works: overrides, now = Date.now(), known = NOTHING, open = true }: Pick<RenderInput, "config" | "until" | "from" | "works" | "now" | "known" | "open"> & { lang: string }): View {
+export function streetData({ config, lang, until, from, works: overrides, now = Date.now(), known = NOTHING, open = true, logoSrc }: Pick<RenderInput, "config" | "until" | "from" | "works" | "now" | "known" | "open" | "logoSrc"> & { lang: string }): View {
   const c: Copy = config.copy[lang];
   return {
-    works: worksNow({ config, lang, known, open, from: from || config.from, until: until || config.until, overrides, now }),
+    works: worksNow({ config, lang, known, open, from: from || config.from, until: until || config.until, overrides, now }).map((w) => (logoSrc ? { ...w, logo: logoSrc(w.id) } : w)),
     now, copy: streetCopy(lang, c.street), timeZone: config.timeZone.id, headline: open ? c.headline : "", unknown: known.unknown,
     ...lists(known.news.list, known.checks.past, now),
   };

@@ -15,6 +15,8 @@ import { buildModel, topOf, HALL } from "./models.js";
 import { buildMall, buildFountain, mallTop, officesBehind } from "./plaza.js";
 import { bridge, rimAt, lookOf, floorY } from "./offices.js";
 import { ACCENTS } from "../../src/schedule.ts";
+import { makeBackdrop } from "./backdrop.js";
+import { closed as closedKit, works as worksKit } from "./warn.js";
 import { LAMPS, makeLook } from "./look.js";
 
 const clamp = (x, a = 0, b = 1) => Math.max(a, Math.min(b, x)),
@@ -297,15 +299,11 @@ export function startStreet({
     t.colorSpace = THREE.SRGBColorSpace;
     return t;
   };
-  scene.background = canvasTex(4, 512, (g) => {
-    const gr = g.createLinearGradient(0, 0, 0, 512);
-    gr.addColorStop(0, "#070b17");
-    gr.addColorStop(0.5, "#0f1730");
-    gr.addColorStop(0.8, "#182345");
-    gr.addColorStop(1, "#141b36");
-    g.fillStyle = gr;
-    g.fillRect(0, 0, 4, 512);
-  });
+  // the far-away city, the clouds and the sky (backdrop.js). fair: 0 rain .. 1 a clear evening, while nothing is wrong or being worked on
+  const backdrop = makeBackdrop({ small });
+  scene.add(backdrop.mesh);
+  let fair = 0,
+    fairWant = 0;
 
   // ---------- materials: four for the whole block, plus one light material per plot ----------
   const gradientMap = (() => {
@@ -941,6 +939,45 @@ export function startStreet({
     u.edge = g.userData.own;
     return g;
   });
+  // the warnings round a plot: one set for planned work, another for an outage; drawn only while they are needed
+  for (const u of units) {
+    if (!u.plot) continue;
+    u.warn = [["run", worksKit], ["down", closedKit]].map(([kind, kit]) => {
+      const K = kit(),
+        g = new THREE.Group();
+      meshes(K.bag, g);
+      const mats = K.lamps.map((b) => {
+        const q = new THREE.Group();
+        q.userData.own = glowMat();
+        meshes(b, q);
+        g.add(q);
+        return q.userData.own;
+      });
+      const hs = K.halos.map(([x, y, z, i]) => ({ i, s: halo(x, y, z, K.color, kind === "down" ? 2.4 : 1.7, g, 0) }));
+      const glow = pool([[0, 7.4, 8.4, 3.2, K.color, 0.135]]);
+      g.add(glow);
+      g.position.set(u.x, 0, u.z);
+      g.rotation.y = u.a;
+      g.visible = false;
+      scene.add(g);
+      return { kind, g, mats, hs, glow, c: new THREE.Color(K.color), k: 0 };
+    });
+  }
+  function moveWarnings(dt) {
+    for (const u of units)
+      for (const q of u.warn || []) {
+        const want = q.kind === "down" ? u.status === "down" : (u.status === "run" || u.status === "late") && u.p > 0.35 && u.p < 5.55;
+        q.k = still ? +want : Math.max(0, Math.min(1, q.k + (want ? dt : -dt) * 1.6));
+        q.g.visible = q.k > 0.02;
+        if (!q.g.visible) continue;
+        q.g.scale.set(1, Math.max(0.02, ease(q.k)), 1);
+        const speed = q.kind === "down" ? 5.2 : 3.1,
+          on = [0, 1].map((i) => (reduced ? 1 : 0.16 + 0.84 * clamp(Math.sin(t * speed + i * Math.PI) * 3 + 0.5)));
+        q.mats.forEach((m, i) => m.color.copy(q.c).multiplyScalar(0.25 + 1.5 * on[i]));
+        for (const { i, s } of q.hs) s.material.opacity = 0.75 * on[i] * q.k;
+        q.glow.material.opacity = (q.kind === "down" ? 0.55 : 0.3) * q.k * (0.75 + 0.25 * on[0]);
+      }
+  }
   // status beacon: turns over a plot that has run past its time
   units.forEach((u) => {
     u.beacon = halo(
@@ -1203,28 +1240,6 @@ export function startStreet({
     g.arc(w / 2, w / 2, w / 2, 0, 7);
     g.fill();
   });
-  const bokeh = [],
-    br = rnd(77),
-    tint = [0xffb870, 0xffd9a0, 0x8fb4ff, 0xff6a5a, 0xa8c8ff, 0xffe8c0];
-  for (let i = 0; i < 30; i++) {
-    const a = Math.PI * (0.85 + br() * 1.3),
-      d = 90 + br() * 80,
-      m = new THREE.SpriteMaterial({
-        map: dot,
-        color: tint[i % 6],
-        transparent: true,
-        depthWrite: false,
-        blending: THREE.AdditiveBlending,
-        fog: false,
-        opacity: 0,
-      }),
-      s = new THREE.Sprite(m),
-      k = 1.6 + br() * 4;
-    s.scale.set(k, k, 1);
-    s.position.set(Math.cos(a) * d, -6 + br() * 40, Math.sin(a) * d);
-    scene.add(s);
-    bokeh.push({ m, base: 0.06 + br() * 0.14, ph: br() * 6.28, sp: 0.15 + br() * 0.5 });
-  }
   const RAIN = small ? 1200 : 2600,
     rp = new Float32Array(RAIN * 6),
     rc = new Float32Array(RAIN * 6),
@@ -1386,6 +1401,20 @@ export function startStreet({
     }
   }
 
+  const FAIRFOG = new THREE.Color(0x35588c),
+    FAIRSKY = new THREE.Color(0xa9c4f0);
+  function moveSky(dt) {
+    fair = still ? fairWant : fair + Math.sign(fairWant - fair) * Math.min(Math.abs(fairWant - fair), dt * 0.55);
+    backdrop.set(t, fair, hemi.color);
+    scene.fog.color.lerp(FAIRFOG, fair);
+    hemi.color.lerp(FAIRSKY, fair);
+    hemi.intensity += 1.15 * fair;
+    moon.intensity = 0.6 + 1.0 * fair;
+    rain.material.opacity *= 1 - fair;
+    rain.visible = fair < 0.98;
+    wet *= 1 - fair; // the umbrellas are put away
+  }
+
   // what travels through it all: from a hall, along the building's own line, up to its door
   const routes = [];
   L.lanes.forEach((q, i) => {
@@ -1520,19 +1549,6 @@ export function startStreet({
     TH = 770,
     PAPER = "#f4efe2",
     INK = "#1d2536"; // a person here is 1.2 tall, so this is about 2.1 m by 1.5 m
-  const mix = (a, b, k) => {
-    const p = (c, i) => parseInt(c.slice(1 + i * 2, 3 + i * 2), 16);
-    return (
-      "#" +
-      [0, 1, 2]
-        .map((i) =>
-          Math.round(p(a, i) * (1 - k) + p(b, i) * k)
-            .toString(16)
-            .padStart(2, "0"),
-        )
-        .join("")
-    );
-  };
   // whole words where the language has spaces, otherwise after a comma when that gives two good lines
   function wrap(g, all, room, words) {
     const fits = (t) => g.measureText(t).width <= room,
@@ -1549,7 +1565,9 @@ export function startStreet({
     }
     return lines;
   }
-  function paintNotice(g, c, accent) {
+  // the band on top says the state, in the colours of the marks on the page; the popup on the page is the same board
+  const BAND = { run: ["#ffc21a", "#17181c"], late: ["#ffc21a", "#17181c"], down: ["#d93a28", "#ffffff"], wait: ["#2f4a94", "#ffffff"], done: ["#1f7a5a", "#ffffff"] };
+  function paintNotice(g, c, [band, on]) {
     const m = 74,
       room = TW - m * 2,
       font = (w, px) => {
@@ -1559,14 +1577,12 @@ export function startStreet({
     g.globalAlpha = 1;
     g.fillStyle = PAPER;
     g.fillRect(0, 0, TW, TH);
-    g.fillStyle = mix(accent, INK, 0.62);
+    g.fillStyle = band;
     g.fillRect(0, 0, TW, H);
-    g.fillStyle = accent;
-    g.fillRect(0, H, TW, 10);
     g.textBaseline = "alphabetic";
     g.textAlign = "left";
-    g.fillStyle = PAPER;
-    font(500, 84);
+    g.fillStyle = on;
+    font(700, 84);
     g.fillText(c.head || notice, m, 118, room);
     let px = 150;
     do {
@@ -1663,7 +1679,7 @@ export function startStreet({
       q.lamp.color.setScalar(0.15 + 0.95 * u.busy);
       q.glow.material.opacity = 0.3 * u.busy;
       if (q.dirty && (!done || still)) {
-        paintNotice(q.tex.image.getContext("2d"), u.work, u.plot ? u.plot.color : "#9fb0cc");
+        paintNotice(q.tex.image.getContext("2d"), u.work, BAND[u.status] || BAND.done);
         q.tex.needsUpdate = true;
         q.dirty = false;
         done = true;
@@ -1685,6 +1701,7 @@ export function startStreet({
       else {
         const b = u.busy; // a site is lit from the ground up, an open building by its own shop windows
         const v = toWorld(u.plot, -1.5 * b, 4.6 + 4.2 * b);
+        if (u.status === "down") return [v[0], 2.6, v[1], 13, 0xff4a30, 2.6]; // the windows are dark: only the red lamps
         return [v[0], 1.7 + 3.6 * b, v[1], 8 + 11 * b, b > 0.5 ? 0xffb066 : 0xffa850, Math.max(3.4 * b, 1.6 * u.on)];
       }
     }), controls.target);
@@ -1776,7 +1793,7 @@ export function startStreet({
     else
       for (const [x, z] of [[-6.3, 6.5], [6.3, 6.5], [-5, -4], [5, -4]]) {
         const v = toWorld(u.plot, x, z);
-        P.push([v[0], -0.6, v[1]], [v[0], u.top + 2, v[1]]);
+        P.push([v[0], -0.6, v[1]], [v[0], camera.aspect < 1 ? 8 : 10.5, v[1]]); // the lower floors, where the hoarding, the signs and the board stand
       }
     // corners in the camera's own axes; then the distance and the centre that make them just fit
     const tv = Math.tan((camera.fov * Math.PI) / 360),
@@ -1912,7 +1929,7 @@ export function startStreet({
       for (const a of u.auras) a.s.material.opacity = a.k * u.on;
       const pulse =
         u.status === "late" || u.status === "down" ? 0.7 + 0.5 * Math.max(0, Math.sin(t * 3)) : u.status === "run" ? 0.85 + 0.12 * Math.sin(t * 1.4 + u.x) : 1;
-      u.edge.color.copy(lightCol[u.status]).multiplyScalar(pulse * (u.status === "wait" ? 0.85 : 1) * (1 + 2.2 * u.flash) * (u.status === "done" ? 0.62 - 0.5 * calm : 0.62) * (1 + 1.5 * u.hint) + ((held === u || focus === u) ? 0.5 : 0));
+      u.edge.color.copy(lightCol[u.status]).multiplyScalar(pulse * (u.status === "wait" ? 0.85 : 1) * (1 + 2.2 * u.flash) * (u.status === "done" ? 0.8 : 0.62) * (1 + 2.4 * u.hint) + ((held === u || focus === u) ? 0.5 : 0));
       u.hint = (held === u || focus === u) ? 1 : Math.max(0, u.hint - dt / 1.6);
       u.beacon.material.opacity = u.status === "late" || u.status === "down" ? 0.25 + 0.6 * Math.max(0, Math.sin(t * 3)) : 0;
     }
@@ -2004,11 +2021,12 @@ export function startStreet({
     rg.attributes.position.needsUpdate = true;
     frontG.visible = rp0 > 0.95;
     moveSeasons(dt, live);
+    moveSky(dt);
     moveWalkers(dt * live, clamp(rp0 * 4 - 3));
     moveFlow();
     moveParty(dt * live);
     moveNotices();
-    for (const b of bokeh) b.m.opacity = b.base * (0.7 + 0.3 * Math.sin(t * b.sp + b.ph));
+    moveWarnings(dt);
   }
   // the first thing a line from the eye meets: a building, a shop, a hall or the tunnel
   function pick(px, py) {
@@ -2068,8 +2086,7 @@ export function startStreet({
     return best;
   }
   let tick = 0,
-    held = null,
-    calm = 0;
+    held = null;
   // a device that cannot keep up gets a slightly softer picture instead of a jerky one
   const FULL = renderer.getPixelRatio();
   let slow = 0,
@@ -2165,6 +2182,7 @@ export function startStreet({
         u.notice.dirty = true;
       }
       u.want = clamp(p, 0, 6);
+      if (u.status !== status && u.notice) u.notice.dirty = true;
       u.status = status;
       if (near === u && status === "done") {
         near = null;
@@ -2257,6 +2275,43 @@ export function startStreet({
       }
       return best;
     },
+    // where the board of a service stands in the picture, in CSS pixels: the page's popup grows out of it
+    boardRect(id) {
+      const u = byId.get(id);
+      if (!u || !u.notice) return null;
+      const P = u.notice.box.map((c) => (v3.set(...c).project(camera), [((v3.x + 1) / 2) * canvas.clientWidth, ((1 - v3.y) / 2) * canvas.clientHeight])),
+        X = P.map((p) => p[0]),
+        Y = P.map((p) => p[1]);
+      return { x: Math.min(...X), y: Math.min(...Y), w: Math.max(...X) - Math.min(...X), h: Math.max(...Y) - Math.min(...Y) };
+    },
+    // is the notice board of a service under this point, with a little room for a finger
+    boardAt(px, py) {
+      let best = null,
+        far = 1e9;
+      for (const u of signsUp) {
+        if (u.status === "done") continue;
+        let x0 = 1e9,
+          x1 = -1e9,
+          y0 = 1e9,
+          y1 = -1e9;
+        for (const c of u.notice.box) {
+          v3.set(...c).project(camera);
+          const X = ((v3.x + 1) / 2) * canvas.clientWidth,
+            Y = ((1 - v3.y) / 2) * canvas.clientHeight;
+          x0 = Math.min(x0, X);
+          x1 = Math.max(x1, X);
+          y0 = Math.min(y0, Y);
+          y1 = Math.max(y1, Y);
+        }
+        const px0 = Math.max(4, (26 - (x1 - x0)) / 2),
+          d = Math.hypot(px - (x0 + x1) / 2, py - (y0 + y1) / 2);
+        if (px >= x0 - px0 && px <= x1 + px0 && py >= y0 - 4 && py <= y1 + 4 && d < far) {
+          far = d;
+          best = u.work.id;
+        }
+      }
+      return best;
+    },
     // which service is under a point of the canvas; a shop in front hides what is behind it
     at(px, py) {
       const q = pick(px, py);
@@ -2271,9 +2326,9 @@ export function startStreet({
     hover(id) {
       held = byId.get(id) || null;
     },
-    // everything is in order: the green lights draw back
-    setCalm(on) {
-      calm = on ? 1 : 0;
+    // 1: nothing is wrong or being worked on, a dry evening; 0: rain
+    setFair(k) {
+      fairWant = k;
     },
     setOffset(x, y) {
       offset = [x, y];
