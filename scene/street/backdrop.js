@@ -32,9 +32,9 @@ float puff(vec2 p){float s=0.,a=.5;for(int i=0;i<${steps};i++){s+=a*abs(vn(p)*2.
 float heap(vec2 q){vec2 w=vec2(uT*.55,uT*.20);return fbm((q+w)*.0078)*.72+puff((q+w*1.3)*.0135)*.62;}
 void main(){
   vec3 d=normalize(vRay);float up=d.y,fair=uFair;
-  float side=.5+.5*dot(normalize(d.xz+1e-5),normalize(vec2(-.80,-.60)));side*=side; // where the sun went down
+  float side=.5+.5*dot(normalize(d.xz+1e-5),normalize(vec2(-.86,-.50)));side*=side; // where the sun went down
   // what everything far away fades into
-  vec3 low=mix(vec3(.0105,.0145,.029),mix(vec3(.030,.056,.125),vec3(.135,.092,.098),side*.8),fair);
+  vec3 low=mix(vec3(.0105,.0145,.029),mix(vec3(.036,.070,.150),vec3(.250,.140,.115),side*.8),fair);
   vec3 col;
   if(up<-.012){
     float m=(-GROUND-uEye.y)/up;vec2 p=uEye.xz+d.xz*m,q=uEye.xz+d.xz*m*.74;float px=m*.0011/max(.12,-up);
@@ -47,8 +47,8 @@ void main(){
     // ---- the clouds, lit from the side the last light comes from
     float a=heap(q),l=heap(q+vec2(-7.,-5.)),thick=smoothstep(mix(.36,.50,fair),mix(.54,.67,fair),a),rim=clamp((a-l)*4.2+.34,0.,1.);
     float fold=smoothstep(.44,.86,a);
-    vec3 dark=mix(vec3(.0060,.0086,.018),vec3(.0100,.0215,.055),fair);
-    vec3 bright=mix(vec3(.0330,.0460,.078),mix(vec3(.046,.104,.205),vec3(.150,.132,.165),side*.7),fair);
+    vec3 dark=mix(vec3(.0060,.0086,.018),vec3(.0125,.0290,.072),fair);
+    vec3 bright=mix(vec3(.0330,.0460,.078),mix(vec3(.062,.140,.265),vec3(.330,.215,.200),side*.85),fair);
     vec3 cloud=mix(dark,bright,rim*(.30+.70*fold));
     cloud+=vec3(.36,.165,.065)*quarter*mix(.026,.016,fair)*(1.-fold); // from below, by the streets
     col=mix(land,cloud,thick*mix(.985,.95,fair));

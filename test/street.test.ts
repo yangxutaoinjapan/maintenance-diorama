@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { type Announcement, HOLD, needsOf, parseOverrides, resolveWorks, statusOf, stretch, textOf, type WorkConfig } from "../src/schedule.ts";
 import { STREET_COPY, stepNames, streetCopy } from "../src/street-copy.ts";
-import { boardOf, clockOf, dock, headHtml, headOf, noteOf, notices, plain, rollItem, span, summaryOf, textFor, type View } from "../src/street-view.ts";
+import { boardOf, clockOf, dock, fill, headHtml, headOf, noteOf, notices, plain, rollItem, span, summaryOf, textFor, type View } from "../src/street-view.ts";
 
 const T = (hm: string) => Date.parse(`2026-10-01T${hm}:00+09:00`), iso = (hm: string) => new Date(T(hm)).toISOString();
 const steps = [10, 20, 30].map((minutes, i) => ({ name: `s${i + 1}`, minutes }));
@@ -105,16 +105,16 @@ test("the headline follows what is going on, service by service", () => {
   const ja = streetCopy("ja"), names: WorkConfig[] = [{ id: "a", name: "ログイン" }, { id: "b", name: "検索" }];
   const head = (hm: string, announcements: Announcement[] = [], more: Partial<View> = {}, works = names) => { const h = headOf({ works: make(works, { live: true, open: false, announcements, now: T(hm) }), now: T(hm), copy: ja, timeZone: "Asia/Tokyo", ...more }); return [h.kind, plain(h.title), plain(h.sub)]; };
   assert.deepEqual(head("01:30"), ["ok", "2 件すべて正常に稼働中です", "予定されているメンテナンスはありません。"]);
-  assert.deepEqual(head("01:30", [], {}, names.slice(0, 1))[1], "ログイン は正常に稼働中です");
-  assert.deepEqual(head("00:30", [plan()]), ["ok", "2 件すべて正常に稼働中です", "1:00 から ログイン のメンテナンスを予定しています。"]);
-  assert.deepEqual(head("01:30", [plan()]), ["run", "ログイン はメンテナンス中です", "2:00 ごろ終わる予定です。ほかの 1 件は使えます。"]);
-  assert.deepEqual(head("02:30", [plan()]), ["run", "ログイン はメンテナンス中です", "予定より長引いています。ほかの 1 件は使えます。"]);
+  assert.deepEqual(head("01:30", [], {}, names.slice(0, 1))[1], "ログインは正常に稼働中です");
+  assert.deepEqual(head("00:30", [plan()]), ["ok", "2 件すべて正常に稼働中です", "1:00 からログインのメンテナンスを予定しています。"]);
+  assert.deepEqual(head("01:30", [plan()]), ["run", "ログインはメンテナンス中です", "2:00 ごろ終わる予定です。ほかの 1 件は使えます。"]);
+  assert.deepEqual(head("02:30", [plan()]), ["run", "ログインはメンテナンス中です", "予定より長引いています。ほかの 1 件は使えます。"]);
   assert.deepEqual(head("01:30", [plan(), plan({ id: "p2", work: "b", until: iso("02:40") })]), ["run", "2 件のサービスがメンテナンス中です", "2:40 ごろ終わる予定です。"]);
   const fault = plan({ id: "f", kind: "fault", text: "復旧作業中です。", from: iso("01:20"), until: undefined });
-  assert.deepEqual(head("01:30", [fault]), ["down", "ログイン に障害が発生しています", "1:20 からつながりにくくなっています。ほかの 1 件は使えます。"]);
+  assert.deepEqual(head("01:30", [fault]), ["down", "ログインに障害が発生しています", "1:20 からつながりにくくなっています。ほかの 1 件は使えます。"]);
   assert.equal(head("01:30", [plan({ work: "b" }), fault])[0], "down"); // an outage comes first
   assert.equal(head("01:30", [], { unknown: true })[1], ja.unknownTitle);
-  assert.deepEqual(head("01:30", [], {}, [{ ...names[0], state: "building" }, names[1]])[1], "検索 は正常に稼働中です"); // what is not there yet is not counted
+  assert.deepEqual(head("01:30", [], {}, [{ ...names[0], state: "building" }, names[1]])[1], "検索は正常に稼働中です"); // what is not there yet is not counted
 });
 
 test("while the platform as a whole is closed, no service is called available", () => {
@@ -126,6 +126,8 @@ test("while the platform as a whole is closed, no service is called available", 
 test("sentences flow as one text where a language has spaces", () => {
   const works = make([{ id: "a", name: "Sign-in" }, { id: "b", name: "Search" }], { live: true, open: false, announcements: [plan()], now: T("01:30") }), v = { works, now: T("01:30"), copy: streetCopy("en"), timeZone: "Asia/Tokyo" };
   assert.deepEqual(headOf(v).sub, ["It should be over by about 2:00. Other services available: 1."]);
+  const ja = streetCopy("ja").workOne;
+  assert.deepEqual([fill(ja, { x: "lifelog" }), fill(ja, { x: "検索" }), fill("{n} 件", { n: 8 }), fill(" {n} ", { x: 1 })], ["lifelog は|メンテナンス中です", "検索は|メンテナンス中です", "8 件", " {n} "]);
   assert.ok(headHtml({ kind: "ok", title: ["登录 ", "正常"], sub: [] }).includes("<span>登录</span> <span>正常</span>"));
 });
 
@@ -133,7 +135,7 @@ test("the notice board of one service, and the visitor it has sent here", () => 
   const base = { live: true, open: false }, zh = streetCopy("zh"), q: WorkConfig[] = [{ id: "a", name: "登录", url: "https://login.example.com/", ground: "#112233", logo: { src: "data:image/png;base64,AA==", soft: true } }, { id: "b", name: "搜索" }];
   const board = (hm: string, announcements: Announcement[], came = false, id = 0) => { const now = T(hm), works = make(q, { ...base, announcements, now }); return boardOf({ works, now, copy: zh, timeZone: "Asia/Tokyo" }, works[id], came); };
   const run = board("01:30", [plan()], true);
-  for (const part of ["b-run", "正在维护", "换证书", "2:00 左右", "还有 30 分钟", "1:00 到 2:00", "恢复后会自动回到 登录。", "background:#112233", 'class="soft"']) assert.ok(run.includes(part), part);
+  for (const part of ["b-run", "正在维护", "换证书", "2:00 左右", "还有 30 分钟", "1:00 到 2:00", "恢复后会自动回到登录。", "background:#112233", 'class="soft"']) assert.ok(run.includes(part), part);
   assert.ok(!run.includes('class="go"') && !board("01:30", [plan()]).includes("自动回到"));
   const back = board("01:55", [plan({ done: iso("01:50") })], true);
   assert.ok(back.includes("b-ok") && back.includes("已恢复") && back.includes('class="go" href="https://login.example.com/"'));

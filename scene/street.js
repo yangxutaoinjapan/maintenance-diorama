@@ -45,12 +45,14 @@ const save = () => write(KEY, { focus: view.focus, status: Object.fromEntries(wo
 let street = null, listed = "", said = "", beatAt = 0, rolled = null, later = 0;
 const html = (e, s, was) => { if (s !== was) e.innerHTML = s; return s; };
 const forScene = (s) => (s.status === "ok" ? "done" : s.status);
+// planned work changes nothing yet: at the page's own address the building stands as it always does, with a notice at its door
+const stageOf = (w, s) => (DATA.live && s.status === "wait" && w.state !== "building" ? 6 : s.p);
 const entries = new Map(); // what each entry of the tray says now
 function paint(snap = false) {
   const v = all(), t = v.now;
   said = html($("say"), headHtml(headOf(v)), said);
   street?.setFair(works.some((w) => ["run", "down"].includes(kindOf(statusOf(w, t)))) ? 0 : 1);
-  for (const w of works) { const s = statusOf(w, t); street?.set(w.id, s.p, forScene(s), snap, textFor(w, s, copy), headFor(s, copy)); }
+  for (const w of works) { const s = statusOf(w, t); street?.set(w.id, stageOf(w, s), forScene(s), snap, textFor(w, s, copy), headFor(s, copy)); }
   for (const li of items) {
     const w = byId(li.dataset.id); if (!w) continue;
     entries.set(w.id, html(li, dockItem(v, w), entries.get(w.id)));

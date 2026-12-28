@@ -6,7 +6,13 @@
 import { type State, type Work, busy, needsOf, statusOf } from "./schedule.ts";
 import type { StreetCopy } from "./street-copy.ts";
 
-export const fill = (s: string, vars: Record<string, string | number>) => s.replace(/\{(\w+)\}/g, (m, k) => String(vars[k] ?? m));
+// A name in letters keeps its spaces inside a Japanese or Chinese sentence, one in kana or characters stands without them.
+const wide = (c: string | undefined) => !c || /[\u3040-\u30ff\u3400-\u9fff\u3001-\u3015]/.test(c);
+export const fill = (s: string, vars: Record<string, string | number>) => s.replace(/( ?)\{(\w+)\}( ?)/g, (m, a, k, b, at: number) => {
+  if (vars[k] === undefined) return m;
+  const v = String(vars[k]);
+  return (a && !(wide(s[at - 1]) && wide(v[0])) ? a : "") + v + (b && !(wide(v.at(-1)) && wide(s[at + m.length])) ? b : "");
+});
 export const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]!);
 
 export function span(ms: number, w: StreetCopy): string {
