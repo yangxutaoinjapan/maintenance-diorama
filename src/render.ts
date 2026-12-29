@@ -58,6 +58,10 @@ function pageDate(iso: string, timeZone: string, lang: string): string | null {
   return new Intl.DateTimeFormat(lang, { timeZone, month: "short", day: "numeric", hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).format(new Date(iso));
 }
 
+// The typeface is drawn for Japanese. Every other language takes its letters and figures only.
+const FONT_PATH = "/__maintenance/font/";
+export const fontSheet = (lang: string) => (lang.toLowerCase().split("-")[0] === "ja" ? "ja" : "latin");
+
 export interface RenderInput {
   config: Config;
   host: string;
@@ -149,6 +153,7 @@ function renderStreet(input: RenderInput): string {
     UNTIL_ISO: esc(until || config.until || ""),
     // while it stands in for the platform the page looks by itself whether that is back; at its own address the script keeps it up to date
     REFRESH: live ? '<noscript><meta http-equiv="refresh" content="60"></noscript>' : '<meta http-equiv="refresh" content="300">',
+    FONT: config.font ? `<link rel="stylesheet" href="${FONT_PATH}${fontSheet(lang)}.css?v=${esc(config.font)}">` : "",
     TITLE: esc(live ? site.brand : `${plain(head.title)} — ${site.brand}`),
     WORDMARK: esc(site.brand),
     SAY: headHtml(head),

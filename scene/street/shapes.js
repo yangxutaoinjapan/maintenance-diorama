@@ -1,17 +1,23 @@
 // Geometry for the service models, as plain arrays (no three.js here).
 // A colour is "<kind>#rrggbb"; the kind picks the material the triangles end up in:
-//   t toon with outline   f toon with a fine outline   n toon without outline
-//   y the crown of a tree that turns with the season: white here, coloured by its material
+//   t f n y the things themselves: stone, metal, paint, glass (look.js says how each takes the light)
+//     y is the crown of a tree that turns with the season: white here, coloured by its material
 //   g glow, always lit    p glow that follows the service: lit when it is up, dark while it is down
 //   w a lit window: the room behind it is drawn by look.js    v the netting on a scaffold
 // People are 1.2 units tall.
 const lin = (v) => (v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4);
-const cache = new Map();
+const cache = new Map(),
+  LOUD = new Set("f0b01e e0692a ffc21a d93a28 c8442e e0a92a d8dd3a f6d23a b08050 7a1f1a d9971e 1b2a44".split(" "));
 function rgb(c) {
   let v = cache.get(c);
   if (!v) {
     const n = parseInt(c.slice(2), 16);
     v = [lin(((n >> 16) & 255) / 255), lin(((n >> 8) & 255) / 255), lin((n & 255) / 255)];
+    // the model is held in stone, metal and glass: paint keeps only part of its colour, except on what is there to warn
+    if ("tfn".includes(c[0]) && !LOUD.has(c.slice(2))) {
+      const g = v[0] * 0.3 + v[1] * 0.59 + v[2] * 0.11;
+      v = v.map((q) => g + (q - g) * 0.62);
+    }
     cache.set(c, v);
   }
   return v;
@@ -41,7 +47,8 @@ const MADE = {
   7: "6f8797 9aa3a8 97a1ae cfd6de cbd3dd f0b01e e0692a 94604c 7d5140 7a4b36 7d8691 a2a8af 8d97a4 6d7580 39414f cbd4dc 4f8fbe 2f6b98 8d7a68 6e5a4a d9a62e 59606c b08050 2f6fb0 9aa3b0 8a939e 5f6771",
   8: "b98f55 a87848 d9b176 8a6a48 5b4636 8d765c 4e3626",
   9: "2b4160 34507a 2f4661 2c5560 3b3a40 3c4552 24344e 2c2b2e 263850 6f97bd 3c5674 8fc0e6 59615f",
-  10: "46683f 5c8a48 6f9a4e ffffff f0f0f0 9c9c9c",
+  10: "56704a 64805a 4c6444 46683f 5c8a48 6f9a4e ffffff f0f0f0 9c9c9c",
+  12: "1b2a44 c9ccd0 e9e7e1 15171a 7a1f1a d9971e 2b3a35 8f3b26",
   11: "a9adb0 d6d2c8 bcb8ae e2ddd0 5f9c88 4d8272 d3d8dc c9a45a",
 };
 const SURF = new Map(Object.entries(MADE).flatMap(([k, v]) => v.split(" ").map((c) => [c, +k])));
@@ -208,6 +215,85 @@ export class Pen {
         if (j > 0 || from) this.tri(col, W(a), W(b), W(c), N(a), N(b), N(c));
         if (j < rows - 1) this.tri(col, W(a), W(c), W(d), N(a), N(c), N(d));
       }
+    return this;
+  }
+  // a body cut from a side view: pts are its outline from the side, hw half its width, e how much the long edges are rounded
+  hull(col, pts, hw, e = 0.1) {
+    const n = pts.length,
+      cx = pts.reduce((a, p) => a + p[0], 0) / n,
+      cy = pts.reduce((a, p) => a + p[1], 0) / n,
+      N = pts.map((p, i) => {
+        const a = pts[(i + n - 1) % n],
+          b = pts[(i + 1) % n],
+          u = unit([b[1] - a[1], a[0] - b[0], 0]),
+          s = (p[0] - cx) * u[0] + (p[1] - cy) * u[1] < 0 ? -1 : 1;
+        return [u[0] * s, u[1] * s, 0];
+      }),
+      In = pts.map((p, i) => [p[0] - N[i][0] * e, p[1] - N[i][1] * e]);
+    for (let i = 0; i < n; i++) {
+      const j = (i + 1) % n,
+        A = pts[i],
+        B = pts[j];
+      {
+        const w = hw - e;
+        this.tri(col, [A[0], A[1], -w], [B[0], B[1], -w], [B[0], B[1], w], N[i], N[j], N[j]);
+        this.tri(col, [A[0], A[1], -w], [B[0], B[1], w], [A[0], A[1], w], N[i], N[j], N[i]);
+      }
+      for (const s of [-1, 1]) {
+        const z0 = s * (hw - e),
+          z1 = s * hw,
+          S = [0, 0, s];
+        this.tri(col, [A[0], A[1], z0], [B[0], B[1], z0], [In[j][0], In[j][1], z1], N[i], N[j], S);
+        this.tri(col, [A[0], A[1], z0], [In[j][0], In[j][1], z1], [In[i][0], In[i][1], z1], N[i], S, S);
+      }
+    }
+    for (const s of [-1, 1]) for (let i = 1; i < n - 1; i++) this.tri(col, [...In[0], s * hw], [...In[i], s * hw], [...In[i + 1], s * hw], [0, 0, s]);
+    return this;
+  }
+  // the crown of a tree: many small clumps, shaded as one round body
+  crown(cols, x, y, z, rx, ry, n = 14, seed = 5) {
+    const q = rnd(Math.round(seed * 97) + 13);
+    n = Math.round(n * 1.9);
+    for (let i = 0; i < n; i++) {
+      const h = 1 - (2 * (i + 0.5)) / n,
+        r = Math.sqrt(1 - h * h),
+        a = i * 2.39996 + q() * 0.7,
+        o = 0.62 + q() * 0.2,
+        k = 0.3 + q() * 0.16,
+        c = [x + Math.cos(a) * r * rx * o, y + h * ry * o, z + Math.sin(a) * r * rx * o],
+        col = cols[i % cols.length],
+        P = (u, v) => {
+          const b = (u / 6) * 6.2832 + a,
+            t = (v / 4) * Math.PI - Math.PI / 2,
+            d = [Math.cos(b) * Math.cos(t), Math.sin(t), Math.sin(b) * Math.cos(t)],
+            w = 0.86 + 0.28 * Math.abs(Math.sin(u * 5.1 + v * 3.7 + i));
+          return [c[0] + d[0] * rx * k * w, c[1] + d[1] * ry * k * w, c[2] + d[2] * rx * k * w];
+        },
+        M = (p) => {
+          const d = unit([(p[0] - x) / rx, (p[1] - y) / ry, (p[2] - z) / rx]),
+            f = unit(sub(p, c));
+          return unit([d[0] + f[0] * 0.75, d[1] + f[1] * 0.75 + 0.1, d[2] + f[2] * 0.75]);
+        };
+      for (let v = 0; v < 4; v++)
+        for (let u = 0; u < 6; u++) {
+          const A = P(u, v),
+            B = P(u + 1, v),
+            C = P(u + 1, v + 1),
+            D = P(u, v + 1);
+          if (v) this.tri(col, A, B, C, M(A), M(B), M(C));
+          if (v < 3) this.tri(col, A, C, D, M(A), M(C), M(D));
+        }
+    }
+    return this;
+  }
+  // a small figure: a long coat, shoulders, a head
+  figure(col, skin, x, y, z, k = 1) {
+    const at = (h) => y + h * k;
+    this.tube("t#20232a", [x, at(0), z - 0.055 * k], [x, at(0.3), z - 0.05 * k], 0.045 * k, 0.06 * k, 6)
+      .tube("t#20232a", [x, at(0), z + 0.055 * k], [x, at(0.3), z + 0.05 * k], 0.045 * k, 0.06 * k, 6)
+      .tube(col, [x, at(0.24), z], [x, at(0.58), z], 0.15 * k, 0.125 * k, 9)
+      .tube(col, [x, at(0.58), z], [x, at(0.7), z], 0.125 * k, 0.05 * k, 9)
+      .ball(skin, x, at(0.8), z, 0.085 * k, 0.1 * k, 0.085 * k, 8, 6);
     return this;
   }
   // a curved plate standing on the ground: radius r, from angle a0 to a1 (0 faces +x, PI/2 faces +z)

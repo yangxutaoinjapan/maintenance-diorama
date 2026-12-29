@@ -260,12 +260,9 @@ export class Model {
       when,
       (w) => {
         const q = w.sub(0, 0, 0, 0, s);
-        q.box("t#2f3c55", -0.09, 0.09, 0, 0.34, -0.14, -0.02)
-          .box("t#2f3c55", -0.09, 0.09, 0, 0.34, 0.02, 0.14)
-          .box(coat, -0.12, 0.12, 0.34, 0.68, -0.18, 0.18);
-        if (!o.plain) q.box("g#fff3c4", -0.125, 0.125, 0.47, 0.52, -0.185, 0.185);
-        q.ball(C.skin, 0, 0.79, 0, 0.11, 0.12, 0.11, 7, 5);
-        if (hat !== "none") q.ball(hat, 0, 0.83, 0, 0.145, 0.12, 0.145, 8, 5, 0.45);
+        q.figure(coat, C.skin, 0, 0, 0);
+        if (!o.plain) q.tube("g#fff3c4", [0, 0.44, 0], [0, 0.48, 0], 0.139, 0.137, 9);
+        if (hat !== "none") q.ball(hat, 0, 0.82, 0, 0.115, 0.115, 0.115, 9, 5, 0.45);
         if (o.umbrella) q.bar(C.dark, [0.06, 0.45, 0.16], [0.02, 1.12, 0.05], 0.03).cyl(o.umbrella, 0.02, 0.98, 0.05, 0.44, 0.2, 8, 0.02);
         if (o.wave) q.bar(coat, [0, 0.62, 0.18], [0.06, 0.98, 0.32], 0.08);
         if (o.pole) q.bar(C.steel, [-1, 0.72, 0.16], [1, 0.72, 0.16], 0.07);
@@ -422,17 +419,14 @@ export class Model {
     );
   }
 }
+const TINTS = ["f#56704a", "f#64805a", "f#4c6444"];
 export function ginkgo(w, x, z, s = 1, y = 0, col = "y#f0f0f0") {
   const q = w.sub(x, y, z, x, s);
-  q.tube(C.wood, [0, 0, 0], [0, 0.8, 0], 0.09, 0.07, 5)
-    .cyl(col, 0, 0.55, 0, 0.62, 1.1, 7, 0.34)
-    .cyl(col === "y#f0f0f0" ? "y#ffffff" : col, 0, 1.45, 0, 0.42, 1.15, 7, 0.02);
+  q.tube(C.wood, [0, 0, 0], [0, 1.0, 0], 0.075, 0.05, 6).crown(col === "y#f0f0f0" ? [col, "y#ffffff", "y#9c9c9c"] : [col], 0, 1.75, 0, 0.62, 0.98, 15, Math.abs(x * 7 + z * 3) + 1);
 }
 export function tree(w, x, z, s = 1, col = "f#5c8a48", y = 0) {
   const q = w.sub(x, y, z, x, s);
-  q.tube(C.wood, [0, 0, 0], [0, 1, 0], 0.09, 0.07, 6)
-    .ball(col, 0, 1.6, 0, 0.75, 0.85, 0.75, 8, 6)
-    .ball(col, 0.35, 1.25, 0.2, 0.45, 0.42, 0.45, 7, 5);
+  q.tube(C.wood, [0, 0, 0], [0, 1.1, 0], 0.08, 0.05, 6).crown(TINTS, 0.05, 1.7, 0, 0.82, 0.78, 14, Math.abs(x * 5 + z * 9) + 2);
 }
 export function pallets(w, x, z, n, col, hi = 0.55) {
   for (let k = 0; k < n; k++) {

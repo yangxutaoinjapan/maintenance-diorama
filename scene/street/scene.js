@@ -2,10 +2,9 @@
 // it, one for each service, and turn their doors to it; a place nobody has taken yet is
 // a shopping house. The tunnel and the halls under the street are what they all run on.
 // Each follows its own schedule. This file lays them out, turns models.js into meshes and
-// keeps light, camera and weather in the look of scene/tower.js.
+// sees to light, camera and weather: an architect's model on the floor of a dark studio.
 import * as THREE from "three";
 import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
-import { OutlineEffect } from "three/examples/jsm/effects/OutlineEffect.js";
 import { EffectComposer } from "three/examples/jsm/postprocessing/EffectComposer.js";
 import { Pass } from "three/examples/jsm/postprocessing/Pass.js";
 import { UnrealBloomPass } from "three/examples/jsm/postprocessing/UnrealBloomPass.js";
@@ -14,10 +13,10 @@ import { Bag, C, rnd, ginkgo } from "./kit.js";
 import { buildModel, topOf, HALL } from "./models.js";
 import { buildMall, buildFountain, mallTop, officesBehind } from "./plaza.js";
 import { bridge, rimAt, lookOf, floorY } from "./offices.js";
-import { ACCENTS } from "../../src/schedule.ts";
+import { ACCENT } from "../../src/schedule.ts";
 import { makeBackdrop } from "./backdrop.js";
 import { closed as closedKit, works as worksKit } from "./warn.js";
-import { LAMPS, makeLook } from "./look.js";
+import { LAMPS, STUDIO, makeLook } from "./look.js";
 
 const clamp = (x, a = 0, b = 1) => Math.max(a, Math.min(b, x)),
   ease = (x) => x * x * (3 - 2 * x);
@@ -54,7 +53,7 @@ function bow(m) {
   }
 }
 // light round the edge of each plot: what a visitor can read without a word
-export const LIGHTS = { wait: 0x7f9ff0, run: 0xffa53a, late: 0xff4a34, done: 0x4fe0b4, down: 0xff4a34 };
+export const LIGHTS = { wait: 0x86a2f0, run: 0xffa02e, late: 0xff4027, done: 0xbfe9d6, down: 0xff4027 };
 
 // the ground behind each plot, shared out between neighbours: everything up to the street behind and the edge of the
 // block, less a passage between one and the next. In each plot's own frame, back left corner first.
@@ -122,7 +121,7 @@ export function layout(works) {
     work,
     look: work.look ?? i,
     top: topOf(work.look ?? i),
-    color: work.color || ACCENTS[(work.look ?? i) % ACCENTS.length],
+    color: work.color || ACCENT,
   }));
   const shops = Q.filter((_, i) => i < first || i >= first + n).map((q, i, all) => {
     const k = all.length - 1 - i,
@@ -222,49 +221,8 @@ function earthFace(w, { x0, x1, back, floor, B, front, rooms }) {
   for (let i = 0; i < edges.length - 1; i++) strip(edges[i], edges[i + 1], front + 0.012);
   strip(back, front, x1 + 0.012, 1);
   strip(back, front, x0 - 0.012, -1);
-  const q = rnd(5),
-    free = (x, y, m) => y > y1 + m || y < y0 - m || !rooms.some((r) => Math.abs(x - r.x) < r.w / 2 + m);
-  for (let i = 0; i < 130; i++) {
-    const x = x0 + 0.6 + q() * (x1 - x0 - 1.2),
-      d = q(),
-      y = B - 0.25 - d * (H - 0.6),
-      k = (0.08 + q() * 0.16) * (0.7 + d),
-      a = q() * 6;
-    if (!free(x, y, k + 0.12)) continue;
-    w.poly(
-      ["n#8f7a60", "n#a08c70", "n#77726c", "n#2c2620", "n#8a8a92"][i % 5],
-      Array.from({ length: 6 }, (_, j) => [
-        x + Math.cos(a + j * 1.047) * k * (0.8 + (0.35 * ((j * 7 + i) % 3)) / 2),
-        y + Math.sin(a + j * 1.047) * k * 0.62,
-      ]),
-      front + 0.02,
-    );
-  }
-  for (let i = 0; i < 7; i++) {
-    const x = x0 + 2 + q() * (x1 - x0 - 4),
-      y = floor + 0.4 + q() * 1.2;
-    if (free(x, y, 0.5))
-      w.poly(
-        "n#25252c",
-        [
-          [x, y],
-          [x + 0.9, y + 0.28],
-          [x + 1.5, y + 0.2],
-          [x + 0.8, y + 0.2],
-        ],
-        front + 0.021,
-      );
-  }
-  const gap = edges.length > 3 ? (edges[2] + edges[3]) / 2 : x1 - 2.4,
-    y = B - H * 0.6; // the shell
-  for (let j = 0; j < 26; j++) {
-    const a = j * 0.42,
-      r = 0.12 + j * 0.021,
-      b = a + 0.42,
-      s = r + 0.021,
-      P = (t, k) => [gap + Math.cos(t) * k, y + Math.sin(t) * k];
-    w.poly(j % 2 ? "n#d8c39a" : "n#c4ac80", [P(a, r), P(a, r + 0.1), P(b, s + 0.1), P(b, s)], front + 0.024);
-  }
+  // two hairlines of brass let into the stone, between the halls
+  for (let i = 0; i < edges.length - 1; i += 2) for (const y of [B - H * 0.335, B - H * 0.655]) w.open("n#c9a45a", edges[i], edges[i + 1], y - 0.018, y + 0.018, front, front + 0.02, "f");
 }
 
 export function startStreet({
@@ -280,15 +238,15 @@ export function startStreet({
   const reduced = matchMedia("(prefers-reduced-motion: reduce)").matches,
     L = layout(works);
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: "high-performance" });
-  renderer.setPixelRatio(Math.min(devicePixelRatio, small ? 1.25 : 2));
+  renderer.setPixelRatio(Math.min(devicePixelRatio, small ? 1.5 : 2));
   renderer.info.autoReset = false;
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = THREE.PCFShadowMap;
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
-  renderer.toneMappingExposure = 1.3;
+  renderer.toneMappingExposure = 1.06;
   renderer.outputColorSpace = THREE.SRGBColorSpace;
   const scene = new THREE.Scene();
-  scene.fog = new THREE.Fog(0x1a2238, 140, 360);
+  scene.fog = new THREE.Fog(0x14161a, 140, 360);
   const camera = new THREE.PerspectiveCamera(30, 1, 0.5, 900);
   const canvasTex = (w, h, paint) => {
     const c = document.createElement("canvas");
@@ -299,35 +257,32 @@ export function startStreet({
     t.colorSpace = THREE.SRGBColorSpace;
     return t;
   };
-  // the far-away city, the clouds and the sky (backdrop.js). fair: 0 rain .. 1 a clear evening, while nothing is wrong or being worked on
-  const backdrop = makeBackdrop({ small });
-  scene.add(backdrop.mesh);
   let fair = 0,
     fairWant = 0;
 
   // ---------- materials: four for the whole block, plus one light material per plot ----------
-  const gradientMap = (() => {
-    const d = new Uint8Array([74, 74, 74, 255, 132, 132, 132, 255, 198, 198, 198, 255, 255, 255, 255, 255]),
-      t = new THREE.DataTexture(d, 4, 1, THREE.RGBAFormat);
-    t.minFilter = t.magFilter = THREE.NearestFilter;
-    t.needsUpdate = true;
-    return t;
-  })();
-  const line = (m, o) => {
-      m.userData.outlineParameters = o;
-      return m;
-    },
-    glowMat = () => line(new THREE.MeshBasicMaterial({ color: 0xffffff, vertexColors: true, toneMapped: false }), { visible: false });
+  const glowMat = () => new THREE.MeshBasicMaterial({ color: 0xffffff, vertexColors: true, toneMapped: false });
   const look = makeLook({ small }),
-    toon = () => look.solid(new THREE.MeshToonMaterial({ color: 0xffffff, gradientMap, vertexColors: true }));
+    stuff = () => look.solid(new THREE.MeshStandardMaterial({ color: 0xffffff, vertexColors: true })); // stone, metal, glass: look.js says which
+  // the studio round the model, as a picture for polished things to show and for soft light from all sides
+  {
+    const room = new THREE.Scene(), pm = new THREE.PMREMGenerator(renderer);
+    room.add(new THREE.Mesh(new THREE.SphereGeometry(10, 48, 32), new THREE.ShaderMaterial({ side: THREE.BackSide, depthWrite: false, vertexShader: "varying vec3 vD;void main(){vD=position;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}", fragmentShader: `varying vec3 vD;${STUDIO}void main(){gl_FragColor=vec4(studio(normalize(vD),.85),1.);}` })));
+    scene.environment = pm.fromScene(room, 0, 0.1, 100, { size: small ? 128 : 256 }).texture;
+    pm.dispose();
+  }
+  // the studio floor and wall (backdrop.js). fair: 0 the lamp turned down .. 1 the lamp on, while nothing is wrong or being worked on
+  const FLOOR = -L.depth - 1.0,
+    backdrop = makeBackdrop({ small, box: [L.x0 - 0.9, L.back - 0.9, L.x1 + 0.9, L.front + 0.9], y: FLOOR, mid: [0, 6, L.rear * 0.5], mirror: look.floor });
+  scene.add(backdrop.mesh);
   const MAT = {
-    t: toon(),
-    f: line(toon(), { thickness: 0.0015 }),
-    n: line(toon(), { visible: false }),
-    y: line(toon(), { thickness: 0.0015 }),
+    t: stuff(),
+    f: stuff(),
+    n: stuff(),
+    y: stuff(),
     g: glowMat(),
-    w: line(look.room(new THREE.MeshBasicMaterial({ color: 0xffffff, vertexColors: true, toneMapped: false })), { visible: false }), // the rooms behind the lit windows
-    v: line(look.solid(new THREE.MeshToonMaterial({ color: 0xffffff, gradientMap, vertexColors: true, transparent: true, opacity: 0.4, depthWrite: false }), true), { visible: false }), // netting
+    w: look.room(new THREE.MeshBasicMaterial({ color: 0xffffff, vertexColors: true, toneMapped: false })), // the rooms behind the lit windows
+    v: look.solid(new THREE.MeshStandardMaterial({ color: 0xffffff, vertexColors: true, transparent: true, opacity: 0.42, depthWrite: false }), true), // netting
   }; // y: the ginkgos, which turn with the season
   let calls = 0,
     tris = 0;
@@ -347,6 +302,7 @@ export function startStreet({
         lit = k === "p" || k === "g" || k === "w" || k === "v";
       if (k === "v") m.renderOrder = 2;
       if (lit && k !== "v" && !parent.userData.far) m.layers.enable(look.MIRROR); // the wet road shows it
+      if (parent.userData.block) m.layers.enable(look.BLOCK); // and the studio floor this
       m.castShadow = !lit;
       m.receiveShadow = !lit;
       parent.add(m);
@@ -384,17 +340,14 @@ export function startStreet({
 
   // light lying on wet ground: flat quads [x, z, half width, half depth, colour, y], added on top of what is there
   const poolMat = () =>
-    line(
-      new THREE.MeshBasicMaterial({
+    new THREE.MeshBasicMaterial({
         map: haloTex,
         vertexColors: true,
         transparent: true,
         depthWrite: false,
         blending: THREE.AdditiveBlending,
         toneMapped: false,
-      }),
-      { visible: false },
-    );
+      });
   const pool = (list, mat = poolMat()) => {
     const p = [],
       u = [],
@@ -429,6 +382,7 @@ export function startStreet({
 
   // ---------- one model on its plot ----------
   function plant(work, x, z, dims, a = 0) {
+    const block = work.model !== "building"; // what lies in the cut face
     const M = buildModel(work.model, work.state === "building" ? "dev" : "mnt", dims),
       root = new THREE.Group();
     root.position.set(x, 0, z);
@@ -437,6 +391,7 @@ export function startStreet({
     const power = glowMat(),
       parts = M.parts.map((q) => {
         const g = new THREE.Group();
+        g.userData.block = block;
         meshes(q.bag, g, power);
         root.add(g);
         return { ...q, g, last: -1 };
@@ -455,7 +410,7 @@ export function startStreet({
       root.add(g);
       return { ...q, g, made, a: -1, b: -1 };
     });
-    const halos = (M.halos || []).map(([a, b, c]) => halo(a, b, c, 0xffe2b8, 2.6, root)),
+    const halos = (M.halos || []).map(([a, b, c]) => halo(a, b, c, 0xffe2b8, 1.8, root)),
       auras = (M.aura || []).map(([a, b, c, col, size, k]) => ({ s: halo(a, b, c, col, size, root, 0), k }));
     return {
       work,
@@ -754,7 +709,7 @@ export function startStreet({
       .box("p#ffe2ae", x - 0.16, x + 0.16, 3.56, 3.66, z + 0.6, z + 1.1);
   {
     const g = new THREE.Group();
-    g.userData.far = true;
+    g.userData.far = g.userData.block = true;
     meshes(fixed, g, MAT.g);
     scene.add(g);
   }
@@ -888,7 +843,7 @@ export function startStreet({
     DROPS = small ? 16 : 26,
     jp = new Float32Array(JETS * DROPS * 3),
     jg = new THREE.BufferGeometry(),
-    jm = line(new THREE.PointsMaterial({ map: haloTex, size: 0.62, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, toneMapped: false, opacity: 0.5 }), { visible: false });
+    jm = new THREE.PointsMaterial({ map: haloTex, size: 0.62, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, toneMapped: false, opacity: 0.5 });
   jg.setAttribute("position", new THREE.BufferAttribute(jp, 3));
   const jets = new THREE.Points(jg, jm);
   jets.frustumCulled = false;
@@ -932,6 +887,7 @@ export function startStreet({
     }
     const g = new THREE.Group();
     g.userData.own = glowMat();
+    g.userData.block = !u.plot;
     meshes(b, g);
     g.position.set(u.x, 0, u.z);
     g.rotation.y = u.a;
@@ -995,7 +951,7 @@ export function startStreet({
   const cars = [];
   {
     const q = rnd(8),
-      tints = ["t#d9d5cb", "t#9aa0a8", "t#b8432f", "t#3d5f86", "t#4a7a5c"],
+      tints = ["t#c9ccd0", "t#15171a", "t#1b2a44", "t#e9e7e1", "t#2b3a35"],
       beam = poolMat(),
       wheels = (w, xs, z, r) => {
         for (const a of xs)
@@ -1011,37 +967,34 @@ export function startStreet({
       };
     const kinds = {
       car(w, c) {
-        w.box(c, -1.15, 1.15, 0.2, 0.62, -0.5, 0.5)
-          .box(C.glass, -0.62, 0.62, 0.62, 1, -0.43, 0.43)
-          .box(c, -0.52, 0.45, 1, 1.06, -0.41, 0.41);
-        wheels(w, [-0.7, 0.7], 0.5, 0.23);
-        return 1.15;
+        w.hull(c, [[-1.17, 0.3], [-1.1, 0.2], [1.1, 0.2], [1.2, 0.3], [1.17, 0.46], [0.95, 0.58], [0.5, 0.66], [-0.85, 0.68], [-1.14, 0.6]], 0.5, 0.09)
+          .hull(C.glass, [[-1.0, 0.64], [0.74, 0.62], [0.2, 0.99], [-0.62, 1.0]], 0.44, 0.08)
+          .hull(c, [[-0.66, 0.96], [0.2, 0.96], [0.1, 1.03], [-0.55, 1.04]], 0.36, 0.05);
+        wheels(w, [-0.72, 0.74], 0.5, 0.21);
+        return 1.17;
       },
       taxi(w) {
-        w.box("t#e9b52e", -1.2, 1.2, 0.2, 0.64, -0.5, 0.5)
-          .box(C.glass, -0.75, 0.65, 0.64, 1.04, -0.43, 0.43)
-          .box("t#e9b52e", -0.65, 0.5, 1.04, 1.1, -0.41, 0.41)
-          .box("g#fff0c0", -0.22, 0.1, 1.1, 1.24, -0.2, 0.2)
-          .open("t#2b2f3a", -1.2, 1.2, 0.38, 0.46, -0.51, 0.51, "fb");
-        wheels(w, [-0.72, 0.72], 0.5, 0.23);
-        return 1.2;
+        w.hull("t#d9971e", [[-1.17, 0.3], [-1.1, 0.2], [1.1, 0.2], [1.2, 0.3], [1.17, 0.48], [0.95, 0.61], [0.55, 0.68], [-0.95, 0.7], [-1.14, 0.62]], 0.5, 0.09)
+          .hull(C.glass, [[-1.05, 0.66], [0.8, 0.64], [0.28, 1.05], [-0.72, 1.06]], 0.45, 0.08)
+          .hull("t#d9971e", [[-0.74, 1.02], [0.26, 1.02], [0.16, 1.09], [-0.64, 1.1]], 0.37, 0.05)
+          .box("g#fff0c0", -0.3, -0.1, 1.1, 1.2, -0.16, 0.16);
+        wheels(w, [-0.72, 0.74], 0.5, 0.21);
+        return 1.17;
       },
       van(w, c) {
-        w.box("t#ece8de", -1.5, 0.75, 0.25, 1.5, -0.56, 0.56)
-          .box(c, 0.75, 1.45, 0.25, 0.85, -0.54, 0.54)
-          .box(C.glass, 0.75, 1.2, 0.85, 1.35, -0.5, 0.5)
-          .open(c, -1.5, 0.75, 0.7, 0.95, -0.57, 0.57, "fb");
-        wheels(w, [-0.95, 0.9], 0.54, 0.25);
-        return 1.45;
+        w.hull("t#e9e7e1", [[-1.5, 0.3], [-1.42, 0.24], [1.36, 0.24], [1.5, 0.36], [1.46, 0.72], [1.2, 0.92], [0.86, 1.48], [0.7, 1.55], [-1.42, 1.55], [-1.5, 1.46]], 0.56, 0.08)
+          .hull(C.glass, [[0.66, 0.92], [1.24, 0.9], [0.92, 1.42], [0.66, 1.42]], 0.575, 0.03);
+        wheels(w, [-0.95, 0.95], 0.56, 0.25);
+        return 1.46;
       },
       bus(w) {
-        w.box("t#e8e4da", -3, 3, 0.3, 1.95, -0.66, 0.66)
-          .open("t#3f8f86", -3, 3, 0.3, 0.72, -0.67, 0.67, "fblr")
-          .box("t#c9c4b8", -2.6, 2.4, 1.95, 2.08, -0.5, 0.5);
-        for (let k = 0; k < 6; k++) w.open("g#e9c98e", -2.8 + k * 0.9, -2.02 + k * 0.9, 0.98, 1.62, -0.68, 0.68, "fb");
-        w.open(C.glass, 2.9, 3.02, 0.9, 1.7, -0.58, 0.58, "r").open("g#ffb04a", 2.9, 3.03, 1.74, 1.88, -0.4, 0.4, "r");
-        wheels(w, [-1.9, 1.9], 0.66, 0.3);
-        return 3;
+        w.hull("t#e9e7e1", [[-3, 0.4], [-2.9, 0.28], [2.86, 0.28], [3, 0.42], [2.98, 1.7], [2.82, 1.96], [-2.86, 1.98], [-3, 1.84]], 0.66, 0.1)
+          .hull(C.glass, [[-2.86, 0.96], [2.99, 0.94], [2.98, 1.66], [2.9, 1.74], [-2.86, 1.74]], 0.67, 0.02)
+          .box("t#c9c4b8", -2.3, 1.6, 1.96, 2.08, -0.44, 0.44);
+        for (let k = 0; k < 6; k++) w.open("w#e9c98e", -2.76 + k * 0.9, -1.94 + k * 0.9, 1.0, 1.66, -0.68, 0.68, "fb");
+        w.open("g#ffb04a", 2.9, 3.0, 1.78, 1.88, -0.36, 0.36, "r");
+        wheels(w, [-1.9, 1.9], 0.66, 0.29);
+        return 2.98;
       },
     };
     const run = [
@@ -1060,9 +1013,7 @@ export function startStreet({
       const b = new Bag(),
         w = b.at(),
         l = kinds[kind](w, tints[i % 5]);
-      w.open(C.lamp, l, l + 0.03, 0.38, 0.52, -0.42, -0.2, "r")
-        .open(C.lamp, l, l + 0.03, 0.38, 0.52, 0.2, 0.42, "r")
-        .open(C.tail, -l - 0.35 + (kind === "bus" || kind === "car" || kind === "taxi" ? 0.32 : 0), -l, 0.38, 0.52, -0.42, 0.42, "l");
+      for (const e of [-0.32, 0.32]) w.box(C.lamp, l - 0.03, l + 0.035, 0.38, 0.45, e - 0.09, e + 0.09).box(C.tail, -l - 0.03, -l + 0.03, 0.46, 0.52, e - 0.1, e + 0.1);
       const g = new THREE.Group();
       meshes(b, g);
       g.add(
@@ -1112,10 +1063,7 @@ export function startStreet({
       };
     const body = new THREE.InstancedMesh(
       geo((w) => {
-        w.open("n#232c40", -0.1, 0.1, 0, 0.36, -0.12, -0.01, "fblr")
-          .open("n#232c40", -0.1, 0.1, 0, 0.36, 0.02, 0.13, "fblr")
-          .open("n#5f6b86", -0.13, 0.13, 0.33, 0.7, -0.18, 0.18, "fblrt")
-          .ball("n#d9b592", 0, 0.8, 0, 0.11, 0.12, 0.11, 6, 4)
+        w.figure("n#ffffff", "n#d8b698", 0, 0, 0)
           .bar("n#20242e", [0.08, 0.5, 0.12], [0.03, 1.12, 0.04], 0.025);
       }),
       MAT.n,
@@ -1126,9 +1074,11 @@ export function startStreet({
         MAT.n,
         N,
       ),
-      tone = [0xc8553d, 0xe0b24a, 0x5f8fb8, 0xd9d5cb, 0x8a6fa8, 0x6f9a6a, 0x3a4152].map((c) => new THREE.Color(c));
+      tone = [0x23262c, 0xcfc8ba, 0x4a5563, 0x8c3a2a, 0x2f3b47, 0xb79a6c, 0x3a4152].map((c) => new THREE.Color(c));
+    const cloth = [0xd9d3c6, 0x3a3d44, 0xa98d6b, 0x59616d, 0x2a2c31, 0xc4bfb4, 0x6b5747].map((c) => new THREE.Color(c));
     for (let i = 0; i < N; i++) {
       brolly.setColorAt(i, tone[i % 7]);
+      body.setColorAt(i, cloth[(i * 3) % 7]);
       const r = i % 5;
       if (i % 3) {
         // round the square, some close to the water, some past the doors; a few stand and look
@@ -1147,7 +1097,7 @@ export function startStreet({
     }
     for (const m of [body, brolly]) {
       m.frustumCulled = false;
-      m.castShadow = m === brolly;
+      m.castShadow = true;
       m.receiveShadow = true;
       scene.add(m);
     }
@@ -1183,26 +1133,28 @@ export function startStreet({
   }
 
   // ---------- light, sky, rain: as in scene/tower.js ----------
-  const hemi = new THREE.HemisphereLight(0x8493c4, 0x1c1a24, 0.5);
+  const hemi = new THREE.HemisphereLight(0xc9d3e4, 0x2a2622, 0.25);
   scene.add(hemi);
   const span = Math.max(L.x1 - L.x0, 40) * 0.72,
     midZ = L.rear / 2;
-  const moon = new THREE.DirectionalLight(0xb4c0e4, 0.6);
-  moon.position.set(-34, 60, midZ + 44);
+  // the big lamp over the left shoulder: one clear direction, so that every form has a light side and a dark one
+  const moon = new THREE.DirectionalLight(0xffeedb, 2.6);
+  moon.position.set(-60, 46, midZ + 18);
   moon.target.position.set(0, 0, midZ);
   scene.add(moon.target);
   moon.castShadow = true;
-  moon.shadow.mapSize.set(small ? 1024 : 2048, small ? 1024 : 2048);
+  moon.shadow.mapSize.set(small ? 1536 : 3072, small ? 1536 : 3072);
   Object.assign(moon.shadow.camera, { left: -span, right: span, top: span, bottom: -span, near: 1, far: 190 });
-  moon.shadow.bias = -0.0005;
-  moon.shadow.normalBias = 0.04;
+  moon.shadow.bias = -0.0004;
+  moon.shadow.normalBias = 0.05;
+  moon.shadow.radius = 2.2;
   scene.add(moon);
-  const fill = new THREE.DirectionalLight(0xa9b8e8, 0.3);
-  fill.position.set(24, 18, 46);
-  scene.add(fill);
+  const fill = new THREE.DirectionalLight(0xb9cbe6, 0.35);
+  fill.position.set(40, 16, 40);
+  if (!small) scene.add(fill); // on a phone the soft light of the room does for it
   // the big work light: warm, from the front left, with real shadows; it stands over whatever is being worked on
-  const big = new THREE.SpotLight(0xffbf80, 0, 150, 0.6, 0.9, 0.6);
-  big.position.set(-20, 27, 31);
+  const big = new THREE.SpotLight(0xffc58c, 0, 170, 0.36, 0.95, 0.6);
+  big.position.set(-16, 44, 34);
   big.target.position.set(2, 2, -3);
   big.castShadow = !small;
   big.shadow.mapSize.set(2048, 2048);
@@ -1210,26 +1162,10 @@ export function startStreet({
   big.shadow.normalBias = 0.05;
   big.shadow.camera.near = 8;
   scene.add(big, big.target);
-  const rim = new THREE.DirectionalLight(0x9fb8ff, 1.0);
+  const rim = new THREE.DirectionalLight(0xc4d6f4, 1.1);
   rim.position.set(-14, 34, -52);
   scene.add(rim);
-  {
-    const t = canvasTex(256, 256, (g, w) => {
-        const gr = g.createRadialGradient(w / 2, w / 2, 0, w / 2, w / 2, w / 2);
-        gr.addColorStop(0, "rgba(52,62,96,0.55)");
-        gr.addColorStop(0.35, "rgba(32,40,68,0.32)");
-        gr.addColorStop(1, "rgba(26,34,56,0)");
-        g.fillStyle = gr;
-        g.fillRect(0, 0, w, w);
-      }),
-      f = new THREE.Mesh(
-        new THREE.CircleGeometry(60, 48),
-        line(new THREE.MeshBasicMaterial({ map: t, transparent: true, depthWrite: false, fog: false }), { visible: false }),
-      );
-    f.rotation.x = -Math.PI / 2;
-    f.position.y = -L.depth - 1.05;
-    scene.add(f);
-  }
+  for (const l of [hemi, moon, ...(small ? [] : [fill]), big, rim]) l.layers.enable(look.BLOCK);
   const dot = canvasTex(64, 64, (g, w) => {
     const gr = g.createRadialGradient(w / 2, w / 2, w * 0.3, w / 2, w / 2, w / 2);
     gr.addColorStop(0, "rgba(255,255,255,0.9)");
@@ -1263,16 +1199,13 @@ export function startStreet({
   rg.setAttribute("color", new THREE.BufferAttribute(rc, 3));
   const rain = new THREE.LineSegments(
     rg,
-    line(
-      new THREE.LineBasicMaterial({
+    new THREE.LineBasicMaterial({
         vertexColors: true,
         transparent: true,
         opacity: 0.16,
         depthWrite: false,
         blending: THREE.AdditiveBlending,
       }),
-      { visible: false },
-    ),
   );
   rain.frustumCulled = false;
   scene.add(rain);
@@ -1304,10 +1237,7 @@ export function startStreet({
     const g = new THREE.BufferGeometry();
     g.setAttribute("position", new THREE.BufferAttribute(pos, 3));
     g.setAttribute("color", new THREE.BufferAttribute(col, 3));
-    const m = line(
-        new THREE.PointsMaterial({ map, size, vertexColors: true, transparent: true, opacity: 0, depthWrite: false, alphaTest: 0.05 }),
-        { visible: false },
-      ),
+    const m = new THREE.PointsMaterial({ map, size, vertexColors: true, transparent: true, opacity: 0, depthWrite: false, alphaTest: 0.05 }),
       points = new THREE.Points(g, m);
     points.frustumCulled = false;
     points.visible = false;
@@ -1367,9 +1297,9 @@ export function startStreet({
     53,
   );
   const table = (...hex) => hex.map((h) => new THREE.Color(h)); // one colour for each season
-  const FOG = table(0x2c2640, 0x1a2238, 0x2c2430, 0x323a50),
-    SKY = table(0x988fc0, 0x8493c4, 0xa38f98, 0xa2b1d8),
-    CROWN = table(0x9ab84a, 0x5f8a3e, 0xe4b334, 0x7a6a50),
+  const FOG = table(0x101317, 0x101317, 0x131212, 0x12151a),
+    SKY = table(0x9aa9c0, 0x93a5c0, 0xa8a4a4, 0xa9b8d0),
+    CROWN = table(0x9fb06a, 0x7d9460, 0xc9a24a, 0x7a6a50),
     tint2 = new THREE.Color();
   const blend = (w, list, out) => {
     out.setRGB(0, 0, 0);
@@ -1401,15 +1331,20 @@ export function startStreet({
     }
   }
 
-  const FAIRFOG = new THREE.Color(0x35588c),
-    FAIRSKY = new THREE.Color(0xa9c4f0);
+  const FAIRFOG = new THREE.Color(0x3a3733),
+    FAIRSKY = new THREE.Color(0xe4e4e2);
   function moveSky(dt) {
     fair = still ? fairWant : fair + Math.sign(fairWant - fair) * Math.min(Math.abs(fairWant - fair), dt * 0.55);
-    backdrop.set(t, fair, hemi.color);
+    backdrop.set(fair);
+    look.U.uFair.value = fair;
     scene.fog.color.lerp(FAIRFOG, fair);
     hemi.color.lerp(FAIRSKY, fair);
-    hemi.intensity += 1.15 * fair;
-    moon.intensity = 0.6 + 1.0 * fair;
+    hemi.intensity = 0.14 + 0.02 * fair;
+    scene.environmentIntensity = 0.30 + 0.13 * fair;
+    moon.intensity = 0.7 + 4.9 * fair;
+    moon.color.setRGB(0.70 + 0.30 * fair, 0.80 + 0.02 * fair, 1.0 - 0.37 * fair);
+    fill.intensity = 0.10 + 0.14 * fair;
+    rim.intensity = 0.35 + 0.35 * fair;
     rain.material.opacity *= 1 - fair;
     rain.visible = fair < 0.98;
     wet *= 1 - fair; // the umbrellas are put away
@@ -1437,8 +1372,7 @@ export function startStreet({
   });
   const flow = new THREE.Points(
     fg,
-    line(
-      new THREE.PointsMaterial({
+    new THREE.PointsMaterial({
         map: haloTex,
         size: 1.35,
         vertexColors: true,
@@ -1447,8 +1381,6 @@ export function startStreet({
         blending: THREE.AdditiveBlending,
         toneMapped: false,
       }),
-      { visible: false },
-    ),
   );
   flow.frustumCulled = false;
   scene.add(flow);
@@ -1481,9 +1413,7 @@ export function startStreet({
   let party = 0;
   const confetti = new THREE.Points(
     kg,
-    line(new THREE.PointsMaterial({ map: dot, size: 0.42, vertexColors: true, transparent: true, depthWrite: false, toneMapped: false }), {
-      visible: false,
-    }),
+    new THREE.PointsMaterial({ map: dot, size: 0.42, vertexColors: true, transparent: true, depthWrite: false, toneMapped: false }),
   );
   confetti.frustumCulled = false;
   confetti.visible = false;
@@ -1527,7 +1457,7 @@ export function startStreet({
   const board = (tex, x, y, z, w, parent, k = 0.25, clear = true) => {
     const m = new THREE.Mesh(
       new THREE.PlaneGeometry(w, w * k),
-      line(new THREE.MeshBasicMaterial({ map: tex, toneMapped: false, transparent: clear, depthWrite: !clear }), { visible: false }),
+      new THREE.MeshBasicMaterial({ map: tex, toneMapped: false, transparent: clear, depthWrite: !clear }),
     );
     m.position.set(x, y, z);
     parent.add(m);
@@ -1708,8 +1638,7 @@ export function startStreet({
   }
 
   // ---------- rendering ----------
-  const outline = new OutlineEffect(renderer, { defaultThickness: 0.0021, defaultColor: [0.045, 0.05, 0.1], defaultAlpha: 0.85 });
-  class ToonPass extends Pass {
+  class ScenePass extends Pass {
     constructor() {
       super();
       this.needsSwap = false;
@@ -1718,14 +1647,13 @@ export function startStreet({
       r.setRenderTarget(ink);
       r.clear();
       r.render(scene, camera);
-      if (!small) outline.renderOutline(scene, camera); // too thin to see on a phone, and it draws everything a second time
       look.finish(r, ink, read, camera);
     }
   }
   const ink = new THREE.WebGLRenderTarget(1, 1, { samples: small ? 2 : 4, type: THREE.HalfFloatType, depthTexture: new THREE.DepthTexture(1, 1, THREE.UnsignedIntType) });
   const composer = new EffectComposer(renderer, new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType }));
-  composer.addPass(new ToonPass());
-  const bloom = new UnrealBloomPass(new THREE.Vector2(1, 1), 0.36, 0.55, 0.9);
+  composer.addPass(new ScenePass());
+  const bloom = new UnrealBloomPass(new THREE.Vector2(1, 1), 0.18, 0.6, 1.15);
   if (small) bloom.setSize = (w, h) => UnrealBloomPass.prototype.setSize.call(bloom, w / 2, h / 2); // the glow is soft anyway
   composer.addPass(bloom);
   composer.addPass(new OutputPass());
@@ -1759,7 +1687,7 @@ export function startStreet({
   const HOME = new THREE.Vector3(),
     dirOf = (az, pitch, out = new THREE.Vector3()) => out.set(Math.sin(az), Math.tan(pitch), Math.cos(az)).normalize(),
     HOME_AZ = 0.13,
-    SWAY = 0.22;
+    SWAY = small ? 0.14 : 0.2;
   let azMid = HOME_AZ;
   controls.minAzimuthAngle = HOME_AZ - 1.3;
   controls.maxAzimuthAngle = HOME_AZ + 1.3; // the backs of the houses stay out of sight
@@ -1832,7 +1760,7 @@ export function startStreet({
       } else lo = d;
     }
     const c = new THREE.Vector3().addScaledVector(r, X).addScaledVector(up, Y).addScaledVector(D, f0);
-    return { c: [c.x, c.y, c.z], d: hi * (u ? 1.06 : 1.0), dir: D };
+    return { c: [c.x, c.y, c.z], d: hi * (u ? 1.06 : camera.aspect < 1 ? 1.09 : 1.045), dir: D };
   }
   const aim = () => {
     const w = canvas.clientWidth,
@@ -1925,11 +1853,11 @@ export function startStreet({
         if (q.mat) q.mat.color.setScalar(Math.max(0, o.k) * (q.o.fade ? e : 1));
       }
       const h = u.halosOn ? u.halosOn(u.p) * (0.25 + 0.75 * u.busy) : 0;
-      for (const x of u.halos) x.material.opacity = 0.42 * h;
+      for (const x of u.halos) x.material.opacity = 0.3 * h;
       for (const a of u.auras) a.s.material.opacity = a.k * u.on;
       const pulse =
         u.status === "late" || u.status === "down" ? 0.7 + 0.5 * Math.max(0, Math.sin(t * 3)) : u.status === "run" ? 0.85 + 0.12 * Math.sin(t * 1.4 + u.x) : 1;
-      u.edge.color.copy(lightCol[u.status]).multiplyScalar(pulse * (u.status === "wait" ? 0.85 : 1) * (1 + 2.2 * u.flash) * (u.status === "done" ? 0.8 : 0.62) * (1 + 2.4 * u.hint) + ((held === u || focus === u) ? 0.5 : 0));
+      u.edge.color.copy(lightCol[u.status]).multiplyScalar(pulse * (u.status === "wait" ? 0.85 : 1) * (1 + 2.2 * u.flash) * (u.status === "done" ? 0.8 : 0.62) * (1 + (focus === u ? 0.7 : 1.5) * u.hint) + (held === u || focus === u ? 0.25 : 0));
       u.hint = (held === u || focus === u) ? 1 : Math.max(0, u.hint - dt / 1.6);
       u.beacon.material.opacity = u.status === "late" || u.status === "down" ? 0.25 + 0.6 * Math.max(0, Math.sin(t * 3)) : 0;
     }
@@ -2143,7 +2071,7 @@ export function startStreet({
         v3.set(u.x * 0.45, 2, u.plot ? u.z * 0.7 : -3);
         big.target.position.lerp(v3, k * 0.5);
       }
-      big.intensity += ((u ? 20 : 6) - big.intensity) * k;
+      big.intensity += ((u ? 34 : 0) - big.intensity) * k;
       moveLamps(roadPower.color.r);
       if (controls.autoRotate) {
         const az = controls.getAzimuthalAngle();
@@ -2161,7 +2089,9 @@ export function startStreet({
         big.shadow.autoUpdate = tick % 2 === 1;
       }
       if (small && tick > 3) moon.shadow.autoUpdate = tick % 5 === 0;
-      if (tick < 4 || tick % (small ? 4 : grade ? 3 : 2) === 0) look.reflect(renderer, scene, camera);
+      if (tick < 4 || tick % (small ? 4 : grade ? 3 : 2) === 0) look.wet.draw(renderer, scene, camera);
+      if (tick === 3 || (tick > 3 && tick % (small ? 6 : 3) === 1)) look.floor.draw(renderer, scene, camera, FLOOR);
+      look.focus.set(away, focus || free ? 1 : 0.8);
       look.U.uMirrorOn.value = 1;
       renderer.info.reset();
       composer.render();
@@ -2333,6 +2263,11 @@ export function startStreet({
     setOffset(x, y) {
       offset = [x, y];
       fit = free || fitFor(focus);
+    },
+    // the boards are painted again when the page changes its typeface
+    setFont(f) {
+      family = f;
+      for (const u of units) if (u.notice) u.notice.dirty = true;
     },
     setRunning(on) {
       running = on;

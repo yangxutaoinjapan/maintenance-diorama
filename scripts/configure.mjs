@@ -1,5 +1,6 @@
 // Reads the operator's config and writes what the Worker is built from:
 //   dist/config.json  page text, sites, pass-through hosts, resolved service icons and logos
+//   dist/assets/     with works: the typeface of the page, served by the Worker (scripts/fonts.mjs)
 //   dist/scene.entry.js  which scene goes into the bundle: the tower, or the square when the config has works
 //   wrangler.toml     Worker name, routes, MAINTENANCE_FROM and MAINTENANCE_UNTIL, and for `platform` its
 //                     address, KV namespace and the check that runs every minute (generated; not committed)
@@ -9,9 +10,10 @@
 // in place across deploys.
 //
 // Config path: $MAINTENANCE_CONFIG, else ./maintenance.config.json, else the example.
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import * as icons from "simple-icons";
+import { version as font, writeFonts } from "./fonts.mjs";
 import { logoOf } from "./logos.mjs";
 
 const path = process.env.MAINTENANCE_CONFIG
@@ -114,8 +116,11 @@ const out = {
   sites: cfg.sites, copy: cfg.copy, notice: cfg.notice, services, scene: cfg.scene || {},
   ...(works ? { works: works.map(({ icon, ...w }) => ({ ...w, logo: logos.get(w.id) })) } : {}),
   ...(site ? { platform: site } : {}),
+  ...(works ? { font } : {}),
 };
 writeFileSync("dist/config.json", JSON.stringify(out, null, 2) + "\n");
+rmSync("dist/assets", { recursive: true, force: true });
+if (works) writeFonts("dist/assets");
 writeFileSync("dist/scene.entry.js", `import "../scene/${works ? "street" : "diorama"}.js";\n`);
 
 const q = (s) => JSON.stringify(s);
@@ -140,7 +145,12 @@ MAINTENANCE_UNTIL = ${q(cfg.until || "")}
 
 [triggers]
 crons = [${checks && site.kv ? '"* * * * *"' : ""}]
-${site?.kv ? `
+${works ? `
+# The typeface. Its files are sent without starting the Worker, so they do not count as requests to it; everything else goes to the Worker.
+[assets]
+directory = "dist/assets"
+run_worker_first = ["/*", "!/__maintenance/font/*"]
+` : ""}${site?.kv ? `
 [[kv_namespaces]]
 binding = "STATUS"
 id = ${q(site.kv)}
