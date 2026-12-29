@@ -2214,34 +2214,6 @@ export function startStreet({
         Y = P.map((p) => p[1]);
       return { x: Math.min(...X), y: Math.min(...Y), w: Math.max(...X) - Math.min(...X), h: Math.max(...Y) - Math.min(...Y) };
     },
-    // is the notice board of a service under this point, with a little room for a finger
-    boardAt(px, py) {
-      let best = null,
-        far = 1e9;
-      for (const u of signsUp) {
-        if (u.status === "done") continue;
-        let x0 = 1e9,
-          x1 = -1e9,
-          y0 = 1e9,
-          y1 = -1e9;
-        for (const c of u.notice.box) {
-          v3.set(...c).project(camera);
-          const X = ((v3.x + 1) / 2) * canvas.clientWidth,
-            Y = ((1 - v3.y) / 2) * canvas.clientHeight;
-          x0 = Math.min(x0, X);
-          x1 = Math.max(x1, X);
-          y0 = Math.min(y0, Y);
-          y1 = Math.max(y1, Y);
-        }
-        const px0 = Math.max(4, (26 - (x1 - x0)) / 2),
-          d = Math.hypot(px - (x0 + x1) / 2, py - (y0 + y1) / 2);
-        if (px >= x0 - px0 && px <= x1 + px0 && py >= y0 - 4 && py <= y1 + 4 && d < far) {
-          far = d;
-          best = u.work.id;
-        }
-      }
-      return best;
-    },
     // which service is under a point of the canvas; a shop in front hides what is behind it
     at(px, py) {
       const q = pick(px, py);
