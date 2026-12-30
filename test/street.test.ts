@@ -3,6 +3,7 @@ import { test } from "node:test";
 import { type Announcement, HOLD, needsOf, parseOverrides, resolveWorks, statusOf, stretch, textOf, type WorkConfig } from "../src/schedule.ts";
 import { STREET_COPY, stepNames, streetCopy } from "../src/street-copy.ts";
 import { boardOf, clockOf, dock, fill, headHtml, headOf, noteOf, notices, plain, rollItem, span, summaryOf, textFor, type View } from "../src/street-view.ts";
+import { forget, readAll } from "../src/store.ts";
 
 const T = (hm: string) => Date.parse(`2026-10-01T${hm}:00+09:00`), iso = (hm: string) => new Date(T(hm)).toISOString();
 const steps = [10, 20, 30].map((minutes, i) => ({ name: `s${i + 1}`, minutes }));
@@ -164,4 +165,15 @@ test("what the operator writes is escaped everywhere", () => {
   const bad = '<img src=x onerror="1">', view = { works: [one({ name: bad, content: bad })], now: T("01:30"), copy: streetCopy("en"), timeZone: "Asia/Tokyo", past: [{ work: "a", text: bad, from: T("00:10"), until: T("00:20") }] } satisfies View;
   for (const html of [dock(view), notices(view), headHtml(headOf(view)), boardOf(view, view.works[0], true), rollItem(view, view.works[0])]) assert.ok(!html.includes("<img src=x") && html.includes("&lt;img"));
   assert.ok(notices(view).includes("1:00 – 2:00") && notices(view).includes(streetCopy("en").past));
+});
+
+test("a store that something else fills reads as unknown once it falls silent", async () => {
+  const now = Date.UTC(2026, 0, 1), at = now - 20 * 60e3;
+  const kv = { get: async (key: string) => (key === "checks" ? { rev: at, at, services: { a: { miss: 3, first: at, down: at } }, past: [] } : null), put: async () => {} };
+  forget();
+  assert.equal((await readAll(kv, now)).unknown, false);
+  forget();
+  const silent = await readAll(kv, now, 15);
+  assert.equal(silent.unknown, true);
+  assert.deepEqual(silent.checks.services, {});
 });

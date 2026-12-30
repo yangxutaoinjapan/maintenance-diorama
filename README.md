@@ -252,6 +252,7 @@ other hostnames, and shows the same announcements.
 |---|---|
 | `platform.host` | The address. Its zone must be in your Cloudflare account. The deploy makes the DNS record and the certificate; an existing CNAME record of that name has to be deleted first |
 | `platform.kv` | Id of a KV namespace for the announcements and the check results. Without it the page only knows the config |
+| `platform.staleMinutes` | Set it when something of your own writes the `checks` key instead of `check` addresses. After this many minutes without a new `at`, the page says the status is unknown |
 | `platform.redirect` | `true`: while maintenance is on, visitors of your other hostnames are sent to this address, see [below](#sending-visitors-to-the-page) (default: they get the page in place) |
 | `platform.access` | Cloudflare Access in front of the admin page: `team` is the part before `.cloudflareaccess.com`. Without it `/admin` lets nobody in |
 

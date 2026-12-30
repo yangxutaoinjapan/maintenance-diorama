@@ -79,7 +79,7 @@ export async function admin(req: Request, config: Config, kv: Store | undefined,
   if (!kv) return stop(c.noStore, 503);
 
   const state = async (news?: News) => {
-    const known = await readAll(kv, now), copy = streetCopy(lang), clock = clockOf(config.timeZone.id);
+    const known = await readAll(kv, now, config.platform?.staleMinutes), copy = streetCopy(lang), clock = clockOf(config.timeZone.id);
     if (news) known.news = news;
     const works = worksNow({ config, lang, known, open, from: config.from, until: config.until, now });
     const local = (t: number) => iso(t + clock.offset(t)).slice(0, 16);

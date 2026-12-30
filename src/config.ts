@@ -40,6 +40,7 @@ export interface Service {
 export interface Platform {
   host: string; // e.g. "status.example.com"
   kv?: string; // id of the KV namespace for announcements and checks
+  staleMinutes?: number; // set when something else writes the checks: after this long without them the page says it does not know
   redirect?: boolean; // while maintenance is on, page visits to the routes are sent there instead of getting the page in place
   access?: { team: string; aud: string }; // Cloudflare Access in front of the admin page; without it nobody gets in
 }
