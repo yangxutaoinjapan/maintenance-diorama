@@ -1,0 +1,51 @@
+{
+  "releases": [
+    {
+      "version": "3.2.0",
+      "date": "2026-12-30",
+      "items": [
+        {
+          "kind": "new",
+          "text": {
+            "en": "The square is a detailed architectural model with its own typeface.",
+            "ja": "広場が、専用の書体を備えた精密な建築模型になりました。",
+            "zh-Hans": "广场改为带专用字体的精细建筑模型。"
+          }
+        },
+        {
+          "kind": "new",
+          "text": {
+            "en": "The page says the status is unknown when the checks stop arriving.",
+            "ja": "確認結果が届かなくなった場合は、状況が不明であると表示します。",
+            "zh-Hans": "检查结果停止更新时，页面会显示状态未知。"
+          }
+        },
+        {
+          "kind": "improved",
+          "text": {
+            "en": "People stand on the ground with arms and shoes.",
+            "ja": "人物が腕と靴を持ち、地面に立つようになりました。",
+            "zh-Hans": "人物有了手臂和鞋子，稳稳站在地面上。"
+          }
+        },
+        {
+          "kind": "improved",
+          "text": {
+            "en": "Notices open as a dark card, and the signs in the square no longer stand on posts.",
+            "ja": "お知らせは暗いカードで開き、広場の立て札は支柱のない形になりました。",
+            "zh-Hans": "公告改为深色卡片，广场里的立牌不再用柱子支撑。"
+          }
+        },
+        {
+          "kind": "fixed",
+          "text": {
+            "en": "No more lines sticking out of heads when the umbrellas are put away.",
+            "ja": "傘をしまったあとに頭から線が出る表示を直しました。",
+            "zh-Hans": "收起雨伞后头顶不再残留一根线。"
+          }
+        }
+      ],
+      "site": false
+    }
+  ]
+}
