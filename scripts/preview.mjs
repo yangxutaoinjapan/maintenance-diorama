@@ -5,6 +5,7 @@
 // another one, with made-up notices: soon, work or down -> dist/preview-<day>.html
 import { build } from "esbuild";
 import { readFileSync, writeFileSync } from "node:fs";
+import { inlineFonts } from "./fonts.mjs";
 
 const config = JSON.parse(readFileSync("dist/config.json", "utf8"));
 const host = process.argv[2] || config.sites[0].hosts[0].replace(/^\*\./, "");
@@ -12,7 +13,7 @@ const lang = process.argv[3] || config.defaultLanguage, day = process.argv[4] ||
 if (day && !["calm", "soon", "work", "down"].includes(day)) { console.error("day must be calm, soon, work or down"); process.exit(1); }
 
 const r = await build({ entryPoints: ["src/render.ts"], bundle: true, format: "esm", platform: "node", write: false, loader: { ".html": "text" }, logLevel: "warning" });
-const { renderPage } = await import(`data:text/javascript;base64,${Buffer.from(r.outputFiles[0].text).toString("base64")}`);
+const { fontSheet, pickLang, renderPage } = await import(`data:text/javascript;base64,${Buffer.from(r.outputFiles[0].text).toString("base64")}`);
 
 // an 8-hour window that ends 5h42m from now, so the countdown has something
 // to show and the tower is about a third built
@@ -39,6 +40,8 @@ function news() {
 }
 const html = renderPage({ config, host, acceptLanguage: lang, until, from, sceneSrc: "__SCENE__", ...(host === config.platform?.host ? { open: false, live: "about:blank", ...(day ? { known: news() } : {}) } : {}) })
   .replace(/<meta http-equiv="refresh"[^>]*>\n/, "")
+  // the typeface goes into the file as well: the parts with the characters that any text of the page may need
+  .replace(/<link rel="stylesheet" href="\/__maintenance\/font\/[^>]*>/, (_, at, page) => `<style>${inlineFonts(fontSheet(pickLang(config, lang)), page)}</style>`)
   .replace('<script type="module" src="__SCENE__"></script>', () => `<script type="module">${scene}</script>`);
 const file = `dist/preview${day ? `-${day}` : ""}.html`;
 writeFileSync(file, html);

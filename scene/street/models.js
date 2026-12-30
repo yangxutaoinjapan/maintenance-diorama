@@ -11,7 +11,7 @@ export { topOf };
 const PI = Math.PI,
   lin = (a, b, p) => Math.max(0, Math.min(1, (p - a) / (b - a)));
 const UP = { dev: io(5.5, 5.85), mnt: oi(0, 0.3, 5.6, 5.9) };
-const COATS = ["t#c9573e", "t#4d7fa8", "t#e0b24a", "t#7f9a5a", "t#8a6fa8"];
+const COATS = ["t#d9d3c6", "t#3a3d44", "t#a98d6b", "t#59616d", "t#2a2c31"];
 const visitors = (M, list, when = UP) =>
   list.forEach(([pts, y], i) =>
     M.person(when, pts, {
@@ -21,7 +21,7 @@ const visitors = (M, list, when = UP) =>
       ph: i * 3.1,
       v: 0.55,
       y: y || 0,
-      umbrella: i % 3 ? null : "t" + M.accent,
+      umbrella: null,
     }),
   );
 

@@ -7,7 +7,7 @@ import { sides, plate, grow } from "./offices.js";
 const TOPS = [9.6, 9.4, 11.2];
 export const mallTop = (i) => TOPS[i % 3];
 
-const GOODS = ["g#c8553d", "g#d9a441", "g#5f8f5a", "g#8a6fa8", "g#5f8fb8", "g#c97a9a"];
+const GOODS = ["g#a8664c", "g#b9935a", "g#77806a", "g#8d7f72", "g#6f7f88", "g#b08a76"];
 // a shop front between a and b on the wall at z: glass, goods, a blind over it
 function shop(w, a, b, z, tone, q) {
   w.open("f#5b4636", a, b, 0.1, 0.42, z, z + 0.12, "flrt")
@@ -54,19 +54,19 @@ const bulbs = (w, A, B, n, sag = 0.5) => {
 function screen(w, x0, x1, y0, y1, z) {
   w.open("f#20242e", x0 - 0.1, x1 + 0.1, y0 - 0.1, y1 + 0.1, z, z + 0.12, "flrtd");
   const n = 9,
-    sky = ["#3a3f86", "#54479a", "#7d4f9f", "#a95a98", "#cf6a86", "#e98672", "#f3a566", "#f7c071", "#f9d58c"],
+    sky = ["#1c2a33", "#24363f", "#32474d", "#4a5a58", "#6f6f60", "#988466", "#bb996b", "#d0ab78", "#dcbb8a"],
     h = (y1 - y0) / n,
     Z = z + 0.13;
   for (let i = 0; i < n; i++) w.open("g" + sky[i], x0, x1, y1 - (i + 1) * h, y1 - i * h, z + 0.12, Z, "f");
   const cx = x0 + (x1 - x0) * 0.62,
     cy = y0 + (y1 - y0) * 0.42,
     P = (r, a) => [cx + Math.cos(a) * r, cy + Math.sin(a) * r];
-  w.poly("g#fff0c4", Array.from({ length: 20 }, (_, i) => P((y1 - y0) * 0.17, (i / 20) * 6.2832)), Z + 0.01);
+  w.poly("g#f0dcb4", Array.from({ length: 20 }, (_, i) => P((y1 - y0) * 0.17, (i / 20) * 6.2832)), Z + 0.01);
   const m = 14,
     X = (i) => x0 + ((x1 - x0) * i) / m;
   for (const [c, base, amp, f, ph] of [
-    ["g#4a3a78", 0.34, 0.09, 0.9, 0.4],
-    ["g#2a2a58", 0.2, 0.07, 1.3, 2.1],
+    ["g#35413f", 0.34, 0.09, 0.9, 0.4],
+    ["g#1a2226", 0.2, 0.07, 1.3, 2.1],
   ]) {
     const H = (i) => y0 + (y1 - y0) * (base + amp * Math.sin(i * f * 0.6 + ph));
     for (let i = 0; i < m; i++)
@@ -90,8 +90,8 @@ export function buildMall(kind, yard) {
       w.open("f#d6d2c8", a, b, 0.1, Y, -5.4, 2.4, "flrb")
         .open("f#bcb8ae", a - 0.08, b + 0.08, Y, Y + 0.45, -5.4, 2.5, "flr")
         .open("f#bcb8ae", a - 0.04, b + 0.04, 2.6, 2.95, -5.4, 2.52, "flrtd");
-      shop(w, a + 0.15, (a + b) / 2 - 0.06, 2.4, s < 0 ? "f#c8553d" : "f#3f8f86", q);
-      shop(w, (a + b) / 2 + 0.06, b - 0.15, 2.4, s < 0 ? "f#d9a441" : "f#8a6fa8", q);
+      shop(w, a + 0.15, (a + b) / 2 - 0.06, 2.4, s < 0 ? "f#9a5a45" : "f#4b5a55", q);
+      shop(w, (a + b) / 2 + 0.06, b - 0.15, 2.4, s < 0 ? "f#b89a66" : "f#8d7f6c", q);
       floors(w, a, b, -5.4, 2.4, [0.46], 1.7, q, 1.7, s < 0 ? "l" : "r");
       floors(w, a, b, -5.4, 2.4, [3.3, 5.6], 1.6, q, 1.6, s < 0 ? "fl" : "r");
       // slim fins of light down the outer edge
@@ -138,7 +138,7 @@ export function buildMall(kind, yard) {
     w.open("f#e2ddd0", 2.4, 5.0, Y + 0.12, Y + 0.3, -3.6, 0.2, "flrt").open("f#6f97bd", 2.6, 4.8, Y + 0.3, Y + 1.3, -3.4, 0, "lr").open("p#a87a48", 2.6, 4.8, Y + 0.3, Y + 1.3, -0.02, 0, "f");
     w.quad("f#6f97bd", [2.6, Y + 1.3, 0], [3.7, Y + 1.85, 0], [3.7, Y + 1.85, -3.4], [2.6, Y + 1.3, -3.4], [-0.45, 0.89, 0]);
     w.tri("p#a87a48", [2.6, Y + 1.3, -0.01], [4.8, Y + 1.3, -0.01], [3.7, Y + 1.85, -0.01], [0, 0, 1]);
-      terrace(w, [[-4.3, 4.6, "f#c8553d"], [-2.9, 5.1, "f#e8e4da"], [3.2, 5.0, "f#3f8f86"], [4.7, 4.5, "f#e8e4da"]]);
+      terrace(w, [[-4.3, 4.6, "f#9a5a45"], [-2.9, 5.1, "f#e8e4da"], [3.2, 5.0, "f#4b5a55"], [4.7, 4.5, "f#e8e4da"]]);
   } else if (k === 1) {
     // a market hall: brick arches, a long glass vault lit from inside
     const Y = 5.2,
@@ -155,7 +155,7 @@ export function buildMall(kind, yard) {
     };
     for (const x of [-3.6, 0, 3.6]) arch(x, x ? 1.05 : 1.25, 3.1, x ? 0.6 : 0.65, "g#d99a5a");
     shop(w, -5.0, -2.2, 2.2, "f#3f6b4f", q);
-    shop(w, 2.2, 5.0, 2.2, "f#c8553d", q);
+    shop(w, 2.2, 5.0, 2.2, "f#9a5a45", q);
     w.open("w#ffdcb0", -1.7, 1.7, 0.12, 2.6, 2.2, 2.24, "f");
     for (const x of [-1.75, -0.6, 0.6, 1.75]) w.box("f#39414f", x - 0.05, x + 0.05, 0.1, 2.65, 2.22, 2.32);
     floors(w, -5.2, 5.2, -5.4, 2.2, [0.6, 3.2], 1.6, q, 1.7, "lr");
@@ -174,10 +174,10 @@ export function buildMall(kind, yard) {
     bulbs(w, [-5.1, 3.0, 5.3], [0, 3.1, 5.3], 11);
     bulbs(w, [0, 3.1, 5.3], [5.1, 3.0, 5.3], 11);
     for (const x of [-5.1, 0, 5.1]) w.tube(C.dark, [x, 0.1, 5.3], [x, 3.1, 5.3], 0.04, 0.04, 5);
-    for (const [x, c] of [[-4, "f#c8553d"], [-2.3, "f#e0b24a"], [2.3, "f#5f8fb8"], [4, "f#6f9a4e"]]) {
+    for (const [x, c] of [[-4, "f#9a5a45"], [-2.3, "f#b89a66"], [2.3, "f#5a6873"], [4, "f#6f9a4e"]]) {
       // a stall
       w.box("t#8a6a48", x - 0.65, x + 0.65, 0.1, 0.75, 4.1, 4.7);
-      for (let i = 0; i < 5; i++) w.ball(["f#d9603a", "f#e0b24a", "f#6f9a4e"][i % 3], x - 0.5 + i * 0.25, 0.83, 4.4, 0.12, 0.12, 0.2, 6, 4);
+      for (let i = 0; i < 5; i++) w.ball(["f#d9603a", "f#b89a66", "f#6f9a4e"][i % 3], x - 0.5 + i * 0.25, 0.83, 4.4, 0.12, 0.12, 0.2, 6, 4);
       w.quad(c, [x - 0.8, 1.95, 4.0], [x + 0.8, 1.95, 4.0], [x + 0.8, 1.6, 5.0], [x - 0.8, 1.6, 5.0], [0, 0.94, 0.33]);
       for (const u of [-0.72, 0.72]) w.tube(C.steel, [x + u, 0.1, 4.05], [x + u, 1.95, 4.05], 0.03, 0.03, 5);
     }
@@ -219,7 +219,7 @@ export function buildMall(kind, yard) {
     w.open("f#9c5a45", -3.4, 2.2, Y + 0.45, Y + 2.0, -4.6, -0.4, "flrbt");
     for (let i = 0; i < 12; i++) w.ball("g#ffdf9c", -3.2 + i * 0.47, Y + 1.8, -0.34, 0.08, 0.08, 0.08, 5, 4);
     w.box("f#6a7280", 2.8, 4.4, Y + 0.45, Y + 1.4, -4.2, -2);
-    terrace(w, [[-4.2, 4.9, "f#e0b24a"], [-2.6, 5.3, "f#e8e4da"], [2.6, 5.3, "f#c8553d"], [4.2, 4.9, "f#e8e4da"]]);
+    terrace(w, [[-4.2, 4.9, "f#b89a66"], [-2.6, 5.3, "f#e8e4da"], [2.6, 5.3, "f#9a5a45"], [4.2, 4.9, "f#e8e4da"]]);
     halos.push([0, 5.5, 3, 0xffc27a, 11, 0.18]);
   }
   if (yard) {

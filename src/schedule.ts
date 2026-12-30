@@ -29,7 +29,7 @@ export interface WorkConfig {
   icon?: string; // instead of a logo: a Simple Icons slug, or "network", "database" or "compute"
   url?: string; // where the service itself is; a visitor it has sent here goes back there
   look?: number; // which of the seven office buildings, 0 to 6 (default: in order)
-  color?: string; // #rrggbb (default: in order)
+  color?: string; // #rrggbb (default: the same warm light for all)
 }
 
 // as the page uses it: one language, times in milliseconds, nothing left out
@@ -88,9 +88,9 @@ export interface State {
   left: number | null; // ms to the planned end, or to the start while waiting; below 0 once late
 }
 
-// one colour for each building: its line of light, its cable through the tunnel and
-// across the square. None of them is a status colour.
-export const ACCENTS = ["#6fdcff", "#c3a2ff", "#ff93c9", "#d3f07a", "#ffe9b8", "#8fb0ff", "#ffb8a0"];
+// one light for all buildings: the line round each, its cable through the tunnel and
+// across the square. Colour is kept for what needs to be noticed.
+export const ACCENT = "#ffdca6";
 export const UNDERGROUND = "#dfe6f2"; // the tunnel and the halls
 export const GROUND = "#243b6b"; // behind a logo on the notice board: most logos are drawn for the dark
 export const LIMITS: Record<Model, number> = { building: 7, room: 3, network: 1 };
@@ -172,7 +172,7 @@ export function resolveWorks({ works, lang, defaultLanguage, from, until, overri
       from: timed ? a : null, until: timed ? Math.max(a! + MINUTE, z! + (o.shift || 0)) : null,
       steps, step, percent: o.step === undefined ? w.percent ?? null : null, done, doneAt: done && typeof w.done === "string" ? time(w.done) : null,
       uses: w.uses || null, links: w.links || [], logo: typeof w.logo === "object" ? w.logo.src : "", soft: typeof w.logo === "object" && w.logo.soft, ground: w.ground || GROUND, url: w.url || "", look, live, checked: live && !!w.check && !!check,
-      down: fault ? time(fault.from) ?? now : check?.down ?? null, fault: fault?.text || "", color: w.color || (model === "building" ? ACCENTS[look % 7] : UNDERGROUND),
+      down: fault ? time(fault.from) ?? now : check?.down ?? null, fault: fault?.text || "", color: w.color || (model === "building" ? ACCENT : UNDERGROUND),
     };
   });
 }

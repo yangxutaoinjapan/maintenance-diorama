@@ -151,15 +151,17 @@ in both modes. Without WebGL the switch and timeline are not shown.
 ![The square: five office buildings and a shopping house round a fountain, the tunnel and two machine halls below, the state of all services in words on the left](docs/street.png)
 
 With `works` in the config the page shows a square with a fountain: every
-service is an office building with its own steps, and an entry in the bar at the
-bottom left. The bar shows one service at a time, with its logo, state and time;
-"All" opens the whole list. Click a building, an entry or a notice board: the
+service is an office building with its own steps, and an entry in the line along
+the foot. The line shows one service at a time, with its logo, state and time;
+"All" opens the whole list. Beside it the logos of `services` light up one after
+another. Click a building, an entry or a notice board: the
 camera goes there and the board opens up to be read.
 
 The headline always says what is true now: that all services run, which one is
 being worked on and until when, or which one is out of order. The scene says it
-too. A dry evening with the city lit below means that nothing is wrong; during
-works or an outage it rains. A site has black and yellow stripes, lamps, cones
+too. The square is an architect's model on the floor of a dark studio: with the
+big lamp on nothing is wrong; during works or an outage the lamp is turned down
+and it rains on the model. A site has black and yellow stripes, lamps, cones
 and a warning sign, an outage a dark building behind red and white tape.
 
 Places that no service takes are shopping houses. The fountain is warm white
@@ -199,7 +201,7 @@ MAINTENANCE_CONFIG=maintenance.street.example.json npm run build && npm run prev
 | `icon` | Instead of a `logo`: a [Simple Icons](https://simpleicons.org) slug, or `network`, `database` or `compute`. Without either, what is under the street gets an N, D or C, and a building the first letter of its name |
 | `url` | The service's own address. A visitor it has [sent to the page](#sending-visitors-to-the-page) goes back there |
 | `check` | An address to ask every minute, see [Status page](#status-page) |
-| `look`, `color` | Which of the seven office shapes (0 to 6) and its colour (`#rrggbb`). By default both go in order |
+| `look`, `color` | Which of the seven office shapes (0 to 6; by default in order), and the colour of its line of light (`#rrggbb`; by default the same warm light for all) |
 
 - **Time alone never finishes a service.** At its planned end the building waits
   with the lights off, and the page counts the overrun, until you mark it done.
@@ -215,6 +217,10 @@ MAINTENANCE_CONFIG=maintenance.street.example.json npm run build && npm run prev
   each site, at real-life size. "All notices" at the top lists everything in words.
 - **The headline of the config** (`copy.<language>.headline`) is only shown while
   maintenance is on and no service is being worked on at that minute.
+- **The typeface** is LINE Seed JP. It is deployed with the Worker, as static files at the same
+  address, and no other site is asked for it. A browser fetches only the parts it needs, and these
+  requests don't count against the Workers quota. Chinese and Korean take their letters and
+  figures from it, and their characters from the visitor's own system.
 - **What the square doesn't use:** `notice`, `scene`, and from `copy` the
   keys `status`, `eyebrow`, `etaLabel`, `soon`, `left`, `hint` and `timeline`.
   Its own words are built in for the eight languages; override them with
@@ -332,7 +338,8 @@ scene/works.js       the building site: yards, machines, hoarding, street works
 scene/dining.js      the restaurants and convenience stores on the ground floors
 scene/timeline.js    the free-mode timeline
 scene/street.js      the page of the square: tray, notice board, zoom, visitors sent here, news once a minute
-scene/street/        its three.js scene: the offices, the shops, the bridges, the halls, the tunnel, the boards, the warning signs, the city and sky around it
+scene/street/        its three.js scene: the offices, the shops, the bridges, the halls, the tunnel, the boards, the warning signs, the studio around it
+scene/rail.js        the logos of `services` along the foot of the square
 scene/overlay.js     service strip, clock, countdown, film grain
 src/page.html        the page template
 src/render.ts        renders the page (shared by the Worker and the preview)
@@ -347,9 +354,25 @@ src/index.ts         the Worker
 test/                tests of the above, `npm test`
 scripts/configure.mjs  config -> dist/config.json + wrangler.toml
 scripts/logos.mjs      the logo each service carries
+scripts/fonts.mjs      the typeface of the square
 scripts/preview.mjs    single-file preview
 scripts/capture.mjs    README pictures (run by .github/workflows/capture.yml)
 ```
+
+## Changes in 3.2
+
+- The square looks like a real architectural model: stone, metal, glass and paint that take the
+  light as they should, one big lamp with one direction, soft shadows, and a polished floor that
+  mirrors the block. The cartoon shading and its black outlines are gone.
+- A dark studio takes the place of the city and the clouds behind the model.
+- The logos of `services` are back at the foot of the page and light up one after another.
+- The foot has no panel and no buttons any more: one thin line, with words and logos on the picture itself.
+- A typeface of its own, LINE Seed JP, deployed with the Worker (a new `[assets]` block in the generated
+  `wrangler.toml`, a new package `@fontsource/line-seed-jp`).
+- Buildings no longer have a colour each: colour is kept for what needs to be noticed. `color` still sets one.
+- 3.1 configs work unchanged. The tower is unchanged.
+- The scene is heavier: about 60% more time for a frame on a phone-sized screen, measured without a
+  graphics card. A device that cannot keep up lowers the resolution by itself, as before.
 
 ## Changes in 3.1
 
@@ -450,6 +473,7 @@ scripts/capture.mjs    README pictures (run by .github/workflows/capture.yml)
 - [three.js](https://threejs.org) (MIT)
 - Brand icons from [Simple Icons](https://simpleicons.org) (CC0). The logos are
   trademarks of their owners; show only services you actually use.
+- Typeface [LINE Seed JP](https://seed.line.me/index_jp.html) (SIL Open Font License 1.1), from [Fontsource](https://fontsource.org)
 
 ## License
 

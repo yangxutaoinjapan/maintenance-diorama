@@ -111,11 +111,11 @@ ja、zh、ko、en 使用内置格式，其他语言使用 `Intl.DateTimeFormat`�
 
 ![广场页面：五栋办公楼和一座商场围着喷泉，地下是管廊和两间机房，左边用文字写明所有服务的状态](docs/street.png)
 
-配置里有 `works` 时，页面显示一个有喷泉的广场：每个服务是一栋办公楼，按自己的步骤施工，左下角的小条里也有它。
-小条一次显示一个服务的 LOGO、状态和时间，点「全部」展开所有服务。点楼、点列表或点公告板，镜头都会走过去，公告板放大弹出。
+配置里有 `works` 时，页面显示一个有喷泉的广场：每个服务是一栋办公楼，按自己的步骤施工，页面最下面一行里也有它。
+这一行一次显示一个服务的 LOGO、状态和时间，点「全部」展开所有服务；旁边是 `services` 里的 LOGO，一个接一个亮起。点楼、点列表或点公告板，镜头都会走过去，公告板放大弹出。
 
-大标题总是写当前的真实状态：全部正常、哪个服务在维护和到几点、哪个服务出了故障。画面也一样：晴朗的傍晚、脚下城市亮着灯，表示没有问题；
-维护或故障时下雨。施工的楼有黄黑条纹、警示灯、路锥和标志牌，故障的楼整栋熄灯，拉起红白警戒带。
+大标题总是写当前的真实状态：全部正常、哪个服务在维护和到几点、哪个服务出了故障。画面也一样：广场是一座放在深色摄影棚里的建筑模型，主灯亮着表示没有问题；
+维护或故障时主灯调暗，模型上下雨。施工的楼有黄黑条纹、警示灯、路锥和标志牌，故障的楼整栋熄灯，拉起红白警戒带。
 
 没有服务的位置是商场。喷泉暖白表示一切正常，橙色表示在施工，红色表示超时或故障。
 `maintenance.street.example.json` 是一份完整的例子，里面有 8 个虚构的服务：
@@ -152,7 +152,7 @@ MAINTENANCE_CONFIG=maintenance.street.example.json npm run build && npm run prev
 | `icon` | 没有 `logo` 时用：[Simple Icons](https://simpleicons.org) 的 slug，或者 `network`、`database`、`compute`。两个都不填时，地下的服务用 N、D、C，楼用名字的首字母 |
 | `url` | 服务自己的网址。从这个服务[转过来的访客](#把访客转到这个页面)恢复后会回到这里 |
 | `check` | 每分钟访问一次的检查地址，见[状态页](#状态页) |
-| `look`、`color` | 用 7 种办公楼造型里的哪一种（0 到 6）和颜色（`#rrggbb`），默认都按顺序分配 |
+| `look`、`color` | 用 7 种办公楼造型里的哪一种（0 到 6，默认按顺序），以及楼脚下那圈光的颜色（`#rrggbb`，默认所有楼都是同一种暖色） |
 
 - **时间到了不会自动算完成。** 到了预计结束时间，楼会停在熄灯的状态，页面开始显示超时，直到你把它标为完成。
 - **维护当天改进度不用重新部署。** 在面板上设置 Worker 变量 `MAINTENANCE_WORKS`，例如 `login=done, db+30m, cpu=4`：
@@ -261,7 +261,8 @@ scene/works.js       工地：堆场、机械、围挡、道路施工
 scene/dining.js      开在写字楼首层的餐厅和便利店
 scene/timeline.js    自由浏览的时间轴
 scene/street.js      广场页面：底部小条、公告板、缩放、转过来的访客、每分钟取一次新状态
-scene/street/        广场的 three.js 场景：办公楼、商场、连接桥、机房、管廊、公告板
+scene/street/        广场的 three.js 场景：办公楼、商场、连接桥、机房、管廊、公告板、四周的摄影棚
+scene/rail.js        广场页面底部那一排 `services` 的 LOGO
 scene/overlay.js     服务图标条、时钟、倒计时、胶片颗粒
 src/page.html        页面模板
 src/render.ts        渲染页面（Worker 和预览共用）
@@ -276,9 +277,21 @@ src/index.ts         Worker
 test/                以上部分的测试，用 `npm test` 运行
 scripts/configure.mjs  配置 -> dist/config.json 和 wrangler.toml
 scripts/logos.mjs      每个服务的 LOGO
+scripts/fonts.mjs      广场页面的字体
 scripts/preview.mjs    单文件预览
 scripts/capture.mjs    渲染 README 图片（由 .github/workflows/capture.yml 运行）
 ```
+
+## 3.2 的变化
+
+- 广场看起来像一座真的建筑模型：石材、金属、玻璃和涂料各自按真实的方式受光，光只有一个方向，阴影柔和，抛光台面映出模型。卡通上色和黑色描边去掉了。
+- 模型背后的城市和云换成了深色摄影棚。
+- `services` 的 LOGO 回到页面底部，一个接一个亮起。
+- 页面底部不再有底板和按钮的样子：只有一条细线，文字和 LOGO 直接落在画面上。
+- 用自己的字体 LINE Seed JP。它作为静态文件和 Worker 一起部署，不向其他网站请求；浏览器只下载用得到的部分，这些请求不占 Workers 的免费额度。中文和韩文页面只用它的字母和数字。生成的 `wrangler.toml` 多了一段 `[assets]`，依赖里多了 `@fontsource/line-seed-jp`。
+- 楼不再各有各的颜色，颜色只留给需要注意的事。仍然可以用 `color` 指定。
+- 3.1 的配置不用改。大楼页面没有变化。
+- 场景更重了：手机大小的画面，每帧时间多约六成（没有显卡时测得）。跟不上的设备和以前一样自动降低清晰度。
 
 ## 3.1 的变化
 
@@ -342,6 +355,7 @@ scripts/capture.mjs    渲染 README 图片（由 .github/workflows/capture.yml 
 - [three.js](https://threejs.org)（MIT）
 - 品牌图标来自 [Simple Icons](https://simpleicons.org)（CC0）。各标志为其所有者的
   商标，请只展示你实际使用的服务。
+- 字体 [LINE Seed JP](https://seed.line.me/index_jp.html)（SIL Open Font License 1.1），来自 [Fontsource](https://fontsource.org)
 
 ## 许可证
 

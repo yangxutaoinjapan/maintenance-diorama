@@ -38,7 +38,7 @@ test("works turn the page into the street", async () => {
 
 test("without works it is the tower, as before", () => withConfig({ works: undefined }, async () => {
   const html = await (await get()).text();
-  assert.ok(html.includes('id="tl-line"') && !html.includes('id="dock"'));
+  assert.ok(html.includes('id="tl-line"') && !html.includes('id="dock"') && !html.includes("/__maintenance/font/"));
   assert.ok(!/\{\{[A-Z_]+\}\}/.test(html));
 }));
 
@@ -76,6 +76,11 @@ test("the logo's own address", async () => {
   assert.equal((await get("/__maintenance/logo/nobody")).status, 404);
   assert.ok((await (await get()).text()).includes('src="/__maintenance/logo/app?v='));
 });
+
+test("the typeface: all of it only for Japanese", () => withConfig({ font: "1.2.3" }, async () => {
+  const sheet = async (lang) => (await (await get("/", {}, { "accept-language": lang })).text()).match(/<link rel="stylesheet" href="\/__maintenance\/font\/(\w+)\.css\?v=1\.2\.3">/)?.[1];
+  assert.deepEqual([await sheet("ja"), await sheet("en"), await sheet("zh-TW")], ["ja", "latin", "latin"]);
+}));
 
 test("with redirect, page visits go to the status page and programs still get their 503", () => withConfig({ platform: { ...platform, redirect: true } }, async () => {
   const at = (url, accept, env = {}, init = {}) => worker.fetch(new Request(url, { headers: { accept }, ...init }), { MAINTENANCE: "on", ...env });

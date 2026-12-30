@@ -19,6 +19,7 @@ import { startStreet } from "./street/scene.js";
 import { statusOf, stretch } from "../src/schedule.ts";
 import { boardOf, clockOf, dockItem, headFor, headHtml, headOf, kindOf, noteOf, notices, rollItem, textFor, wordOf } from "../src/street-view.ts";
 import "./overlay.js";
+import { startRail } from "./rail.js";
 
 const $ = (id) => document.getElementById(id);
 const root = document.documentElement, stage = $("stage"), dock = $("dock"), canvas = $("c"), box = $("board");
@@ -219,6 +220,8 @@ function listen() {
 }
 
 // ---------- start ----------
+const face = () => getComputedStyle(document.body).fontFamily;
+startRail(DATA.services || [], calmer);
 if (guest) for (const a of document.querySelectorAll(".langs a")) a.href += `&from=${encodeURIComponent(guest)}`;
 paint();
 if (!root.classList.contains("no-webgl")) {
@@ -226,8 +229,10 @@ if (!root.classList.contains("no-webgl")) {
     street = startStreet({
       canvas, still, season: query.get("season"), notice: copy.notice || "",
       works: works.map((w) => ({ ...w, content: textFor(w, statusOf(w, now()), copy) })),
-      small: Math.min(innerWidth, innerHeight) < 700, font: getComputedStyle(document.body).fontFamily,
+      small: Math.min(innerWidth, innerHeight) < 700, font: face(),
     });
+    // the typeface arrives in parts, each when a text first needs it: the boards in the model are then painted again
+    document.fonts?.addEventListener("loadingdone", () => street?.setFont(face()));
   } catch (e) { root.classList.add("off"); console.error(e); } // the words, the tray and the notices stay
 }
 if (street) {
