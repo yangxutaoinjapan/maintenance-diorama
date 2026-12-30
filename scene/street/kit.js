@@ -260,7 +260,7 @@ export class Model {
       when,
       (w) => {
         const q = w.sub(0, 0, 0, 0, s);
-        q.figure(coat, C.skin, 0, 0, 0);
+        q.figure(coat, C.skin, 0, 0, 0, 1, o.wave ? 1 : 0); // the waving arm takes the place of the one at that side
         if (!o.plain) q.tube("g#fff3c4", [0, 0.44, 0], [0, 0.48, 0], 0.139, 0.137, 9);
         if (hat !== "none") q.ball(hat, 0, 0.82, 0, 0.115, 0.115, 0.115, 9, 5, 0.45);
         if (o.umbrella) q.bar(C.dark, [0.06, 0.45, 0.16], [0.02, 1.12, 0.05], 0.03).cyl(o.umbrella, 0.02, 0.98, 0.05, 0.44, 0.2, 8, 0.02);
@@ -290,7 +290,7 @@ export class Model {
           B = pts[i + 1];
         m.x = A[0] + (B[0] - A[0]) * f;
         m.z = A[1] + (B[1] - A[1]) * f + (o.zOf ? o.zOf(a.p) : 0);
-        m.y = y0 + (o.yOf ? o.yOf(a.p) : 0) + 0.05 * Math.abs(Math.sin(t * 7 + ph));
+        m.y = y0 + (o.yOf ? o.yOf(a.p) : 0) + 0.015 * Math.abs(Math.sin(t * 7 + ph));
         m.ry = -Math.atan2(B[1] - A[1], B[0] - A[0]) + (back ? Math.PI : 0);
       },
       { x: pts[0][0], z: pts[0][1], y: y0 },

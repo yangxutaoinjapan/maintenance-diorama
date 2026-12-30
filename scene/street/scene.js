@@ -1064,13 +1064,14 @@ export function startStreet({
     const body = new THREE.InstancedMesh(
       geo((w) => {
         w.figure("n#ffffff", "n#d8b698", 0, 0, 0)
-          .bar("n#20242e", [0.08, 0.5, 0.12], [0.03, 1.12, 0.04], 0.025);
+          .ball("n#2a211c", -0.012, 0.835, 0, 0.09, 0.082, 0.09, 8, 5); // hair
       }),
       MAT.n,
       N,
     );
     const brolly = new THREE.InstancedMesh(
-        geo((w) => w.cyl("n#ffffff", 0.02, 0.98, 0.03, 0.46, 0.22, 8, 0.02)),
+        geo((w) => w.cyl("n#ffffff", 0.02, 0.98, 0.03, 0.46, 0.22, 8, 0.02)
+        .bar("n#ffffff", [0.08, 0.5, 0.12], [0.02, 1.12, 0.03], 0.022)),
         MAT.n,
         N,
       ),
@@ -1123,7 +1124,7 @@ export function startStreet({
         k *= (w.front && shut && Math.abs(w.x) < 11.2 ? 0 : 1) * Math.min(1, (L.x1 - 0.6 - Math.abs(w.x)) * 1.5 + 0.02);
       }
       if (near && !near.hall) k *= clamp((Math.hypot(w.x - near.notice.at[0], w.z - near.notice.at[2]) - 5) / 0.8); // nobody walks in front of the board being read
-      const y = 0.1 + 0.05 * Math.abs(Math.sin(t * 6 * w.v + w.ph)),
+      const y = 0.1 + (w.v ? 0.015 * Math.abs(Math.sin(t * 6 * w.v + w.ph)) : 0), // somebody standing stands on the ground
         m = [c * k, 0, n * k, 0, 0, k, 0, 0, -n * k, 0, c * k, 0, w.x, k > 0.03 ? y : -300, w.z, 1];
       walk.body.instanceMatrix.array.set(m, i * 16);
       if (((i * 7) % 10) / 10 >= wet) m[13] = -300;
@@ -1477,8 +1478,8 @@ export function startStreet({
     BH = 1.1,
     TW = 1050,
     TH = 770,
-    PAPER = "#f4efe2",
-    INK = "#1d2536"; // a person here is 1.2 tall, so this is about 2.1 m by 1.5 m
+    PAPER = "#15181f",
+    INK = "#eef0f4"; // a person here is 1.2 tall, so this is about 2.1 m by 1.5 m
   // whole words where the language has spaces, otherwise after a comma when that gives two good lines
   function wrap(g, all, room, words) {
     const fits = (t) => g.measureText(t).width <= room,
@@ -1496,8 +1497,8 @@ export function startStreet({
     return lines;
   }
   // the band on top says the state, in the colours of the marks on the page; the popup on the page is the same board
-  const BAND = { run: ["#ffc21a", "#17181c"], late: ["#ffc21a", "#17181c"], down: ["#d93a28", "#ffffff"], wait: ["#2f4a94", "#ffffff"], done: ["#1f7a5a", "#ffffff"] };
-  function paintNotice(g, c, [band, on]) {
+  const BAND = { run: "#ffc21a", late: "#ffc21a", down: "#ff6a57", wait: "#8fabff", done: "#5fe0ae" };
+  function paintNotice(g, c, band) {
     const m = 74,
       room = TW - m * 2,
       font = (w, px) => {
@@ -1507,11 +1508,16 @@ export function startStreet({
     g.globalAlpha = 1;
     g.fillStyle = PAPER;
     g.fillRect(0, 0, TW, TH);
-    g.fillStyle = band;
-    g.fillRect(0, 0, TW, H);
+    const tint = g.createLinearGradient(0, 0, 0, H * 2);
+    tint.addColorStop(0, `${band}3d`);
+    tint.addColorStop(1, `${band}00`);
+    g.fillStyle = tint;
+    g.fillRect(0, 0, TW, H * 2);
+    g.fillStyle = band; // the status is a light along the top edge, as on the card that opens over the page
+    g.fillRect(m, 0, TW - m * 2, 16);
     g.textBaseline = "alphabetic";
     g.textAlign = "left";
-    g.fillStyle = on;
+    g.fillStyle = band;
     font(700, 84);
     g.fillText(c.head || notice, m, 118, room);
     let px = 150;
@@ -1532,12 +1538,12 @@ export function startStreet({
       lines = wrap(g, all, room, latin || /[\uac00-\ud7af]/.test(all));
       // smaller while there are too many lines, or while only a character or two is left for the last one
     } while ((lines.length > (size < 64 ? 3 : 2) && size > 46) || (lines.length > 1 && !latin && lines[lines.length - 1].trim().length < 3 && size > 66));
-    g.fillStyle = "#3b4150";
+    g.fillStyle = "#c3c8d4";
     lines.slice(0, 3).forEach((l, i) => g.fillText(l, m, 552 + i * size * 1.4, room));
   }
   let near = null; // the service whose board is being read
   for (const u of units) {
-    // two posts, a frame, a hood with a strip light; beside a hall it is a plate on the cut face
+    // one solid slab standing on its own foot, lit from a slot below the face; beside a hall it is a plate on the cut face
     if (!u.work.name) continue;
     const plate = !!u.hall,
       b = new Bag(),
@@ -1545,16 +1551,14 @@ export function startStreet({
       a = BW / 2,
       y0 = plate ? 0 : 0.52,
       y1 = y0 + BH,
-      frame = "f#39414f";
+      frame = "f#2b303a";
     if (!plate)
-      for (const x of [-a - 0.06, a + 0.06])
-        w.box("f#7d8691", x - 0.035, x + 0.035, 0, y1 + 0.06, -0.06, 0.01).box("f#a2a8af", x - 0.12, x + 0.12, 0, 0.06, -0.2, 0.15);
+      w.box("f#232730", -a * 0.86, a * 0.86, 0, y0, -0.12, -0.012).box("f#3a404c", -a - 0.09, a + 0.09, 0, 0.07, -0.24, 0.12);
     else
       for (const x of [-a + 0.1, a - 0.1])
         for (const y of [y0 + 0.12, y1 - 0.12]) w.box("n#7d8691", x - 0.04, x + 0.04, y - 0.04, y + 0.04, -0.1, -0.03);
-    w.box(frame, -a - 0.035, a + 0.035, y0 - 0.035, y1 + 0.035, -0.04, -0.006)
-      .box(frame, -a - 0.08, a + 0.08, y1 + 0.05, y1 + 0.085, -0.08, 0.2)
-      .open("g#fff0cf", -a + 0.06, a - 0.06, y1 + 0.03, y1 + 0.05, 0.13, 0.17, "fd");
+    w.box(frame, -a - 0.035, a + 0.035, y0 - 0.035, y1 + 0.035, -0.07, -0.006)
+      .open("g#fff0cf", -a * 0.8, a * 0.8, y0 - 0.075, y0 - 0.05, -0.006, 0.004, "f");
     const g = new THREE.Group();
     g.userData.own = glowMat();
     meshes(b, g);

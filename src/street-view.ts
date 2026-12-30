@@ -86,7 +86,6 @@ const MARKS = {
   run: '<path d="M20 1 39 20 20 39 1 20Z" fill="#ffc21a" stroke="#17181c" stroke-width="1.6" stroke-linejoin="round"/><circle cx="21.4" cy="10.8" r="2.9" fill="#17181c"/><path d="m20 15.4-3.4 7.4-2.8 6.6M16.8 22.6l4 6.8M19.8 16.6l5 3.6M17.6 18.2l10.4 8.6" fill="none" stroke="#17181c" stroke-width="2.7" stroke-linecap="round"/><ellipse cx="29" cy="28" rx="3.2" ry="2" fill="#17181c"/>',
   wait: '<circle cx="20" cy="20" r="17" fill="#1d2a52" stroke="#a9bdfb" stroke-width="3.4"/><path d="M20 10.5V20l6.6 4.4" fill="none" stroke="#a9bdfb" stroke-width="3.8" stroke-linecap="round" stroke-linejoin="round"/>',
   down: triangle("#ff5a45", "#fff"),
-  downOnRed: triangle("#fff", "#d93a28"),
 };
 const mark = (k: keyof typeof MARKS, size: number) => `<svg viewBox="0 0 40 40" width="${size}" height="${size}" aria-hidden="true">${MARKS[k]}</svg>`;
 
@@ -178,11 +177,11 @@ export function boardOf(v: View, w: Work, came = false): string {
     if (w.fault) rows.push([c.rowState, esc(c.repairing)]); // somebody has written about it, so somebody is on it
   }
   const home = came && !!w.url, others = `<button class="link" type="button" data-act="all">${esc(came ? c.others : c.all)}</button>`;
-  return `<i class="hood"></i><div class="paper"><header class="band b-${k}">${mark(k === "down" ? "downOnRed" : k, 30)}<b>${esc(head)}</b><button class="x" type="button" data-act="all" aria-label="${esc(c.close)}"><svg viewBox="0 0 16 16" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="m3 3 10 10M13 3 3 13"/></svg></button></header>`
+  return `<div class="paper"><header class="band b-${k}">${mark(k, 30)}<b>${esc(head)}</b><button class="x" type="button" data-act="all" aria-label="${esc(c.close)}"><svg viewBox="0 0 16 16" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="m3 3 10 10M13 3 3 13"/></svg></button></header>`
     + `<div class="who"><span class="tile" style="background:${esc(w.ground)}">${logo(w)}</span><h2>${pieces(title)}</h2></div>${words ? `<p>${esc(words)}</p>` : ""}`
     + (rows.length ? `<dl>${rows.map(([t, d]) => `<dt>${esc(t)}</dt><dd>${d}</dd>`).join("")}</dl>` : "")
     + (home && (busy(s) || k === "down") ? `<p class="note">${esc(fill(c.autoBack, x))}</p>` : "")
-    + `<div class="acts">${home && fine ? `<a class="go" href="${esc(w.url)}">${esc(fill(c.open, x))}</a>` : ""}${others}</div></div><i class="post l"></i><i class="post r"></i>`;
+    + `<div class="acts">${home && fine ? `<a class="go" href="${esc(w.url)}">${esc(fill(c.open, x))}</a>` : ""}${others}</div></div>`;
 }
 
 // every notice there is: what is going on or planned, then what is over

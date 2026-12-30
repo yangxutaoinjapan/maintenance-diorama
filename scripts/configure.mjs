@@ -97,6 +97,7 @@ if (site !== undefined) {
   if (typeof site !== "object" || site === null) fail('platform must be an object, e.g. { "host": "status.example.com" }');
   if (!works) fail("platform needs works: the services it shows");
   if (!str(site.host) || !/^([a-z0-9]([a-z0-9-]*[a-z0-9])?\.)+[a-z]{2,}$/i.test(site.host)) fail("platform.host must be a full host name without https://, e.g. status.example.com");
+  if (site.staleMinutes !== undefined && !(Number.isInteger(site.staleMinutes) && site.staleMinutes > 0)) fail("platform.staleMinutes must be a whole number of minutes");
   if (site.kv !== undefined && !/^[0-9a-f]{32}$/i.test(site.kv)) fail("platform.kv must be the id of a KV namespace (32 characters; `npx wrangler kv namespace create STATUS` prints it)");
   if (site.redirect !== undefined && typeof site.redirect !== "boolean") fail("platform.redirect must be true or false");
   if (site.access !== undefined && !(/^[a-z0-9-]+$/i.test(site.access?.team || "") && /^[0-9a-f]{64}$/i.test(site.access?.aud || ""))) fail("platform.access needs team (the part before .cloudflareaccess.com) and aud (the Application Audience tag, 64 characters)");

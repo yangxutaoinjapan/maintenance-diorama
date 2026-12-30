@@ -153,7 +153,7 @@ void main() {`)
           }${small ? "" : "else if(sB!=0.){float fwr=length(fwidth(vW));normal=relief(normal,sB*smoothstep(.10,.02,fwr),-vViewPosition);}"}`}`)
         .replace("#include <emissivemap_fragment>", `
           ${veil ? "float warm=.35+.65*vn(vec2(hx*.8,vP.y*.62));totalEmissiveRadiance+=vec3(1.,.66,.36)*warm*(.13+.08*fold)*vS.x;" : `
-          if(mi>0.&&uMirrorOn>0.){ // smooth ground doubles whatever is lit above it, drawn out towards you
+          if(mi>0. && uMirrorOn>0.){ // smooth ground doubles whatever is lit above it, drawn out towards you
             vec4 m=uMirrorM*vec4(vW,1.);vec2 uv=m.xy/m.w;vec3 r=vec3(0.);float ws=0.;
             float rip=(vn(vW.xz*vec2(3.,9.))-.5)*.008*(1.4-mi);
             for(int i=0;i<9;i+=${small ? 2 : 1}){float o=(float(i)-3.)*.0125*(1.35-mi);float w=1.-abs(float(i)-3.)/7.;r+=texture2D(uMirror,uv+vec2(rip*(1.+float(i)*.3),o)).rgb*w;ws+=w;}

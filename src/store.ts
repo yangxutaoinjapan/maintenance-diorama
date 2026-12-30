@@ -43,11 +43,14 @@ export const writeChecks = (kv: Store, value: Checks, now: number) => write(kv, 
 
 export interface Known { news: News; checks: Checks; unknown: boolean }
 // Everything the page needs; without a store, or with one that does not answer, it still gets a page.
-export async function readAll(kv: Store | undefined, now: number): Promise<Known> {
+// staleMinutes: for a store that something else fills. Silence for that long means nothing is known, which the page has to
+// say: a platform that is down stops writing, and must not read as one that is fine.
+export async function readAll(kv: Store | undefined, now: number, staleMinutes?: number): Promise<Known> {
   if (!kv) return { news: NO_NEWS, checks: NO_CHECKS, unknown: false };
   try {
     const [news, checks] = await Promise.all([readNews(kv, now), readChecks(kv, now)]);
-    return { news, checks: now - checks.at > STALE ? { ...checks, services: {} } : checks, unknown: false };
+    const silent = !!staleMinutes && now - checks.at > staleMinutes * 60e3;
+    return { news, checks: silent || now - checks.at > STALE ? { ...checks, services: {} } : checks, unknown: silent };
   } catch (e) {
     console.error("status store:", e);
     const last = <T>(key: string) => seen.get(key)?.value as T | undefined, news = last<News>("announcements"), checks = last<Checks>("checks");

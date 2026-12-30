@@ -67,7 +67,7 @@ async function platformPage(req: Request, env: Env, url: URL): Promise<Response>
   if (url.pathname === SCENE_PATH) return scene();
   if (url.pathname.startsWith(LOGO_PATH)) return logo(url.pathname.slice(LOGO_PATH.length));
   const now = Date.now(), open = isOn(env), acceptLanguage = req.headers.get("accept-language") || "", lang = pickLang(config, acceptLanguage, url.searchParams.get("lang"));
-  const from = env.MAINTENANCE_FROM || config.from, until = env.MAINTENANCE_UNTIL || config.until, known = () => readAll(env.STATUS, now);
+  const from = env.MAINTENANCE_FROM || config.from, until = env.MAINTENANCE_UNTIL || config.until, known = () => readAll(env.STATUS, now, config.platform?.staleMinutes);
   if (url.pathname === STATUS_PATH) {
     const body = statusJson({ config, lang, known: await known(), open, from, until, overrides: env.MAINTENANCE_WORKS, now });
     return new Response(JSON.stringify(body), { headers: { ...all, "content-type": "application/json", "cache-control": "public, max-age=20" } });
@@ -98,7 +98,7 @@ export default {
 
     let until = env.MAINTENANCE_UNTIL || config.until;
     const from = env.MAINTENANCE_FROM || config.from;
-    const now = Date.now(), known = config.platform ? await readAll(env.STATUS, now) : undefined;
+    const now = Date.now(), known = config.platform ? await readAll(env.STATUS, now, config.platform.staleMinutes) : undefined;
     if (config.works?.length) { // each service has its own end: the page as a whole is over with the last of them
       const ends = resolveWorks({ works: config.works, lang: "", defaultLanguage: "", from, until, overrides: env.MAINTENANCE_WORKS, announcements: known?.news.list, now, stepNames: () => [""] })
         .filter((w) => !w.done && w.until !== null).map((w) => w.until!);

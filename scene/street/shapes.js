@@ -286,13 +286,18 @@ export class Pen {
     }
     return this;
   }
-  // a small figure: a long coat, shoulders, a head
-  figure(col, skin, x, y, z, k = 1) {
+  // a small figure: shoes, legs, a coat, two arms with hands, a head
+  figure(col, skin, x, y, z, k = 1, without = 0) {
     const at = (h) => y + h * k;
-    this.tube("t#20232a", [x, at(0), z - 0.055 * k], [x, at(0.3), z - 0.05 * k], 0.045 * k, 0.06 * k, 6)
-      .tube("t#20232a", [x, at(0), z + 0.055 * k], [x, at(0.3), z + 0.05 * k], 0.045 * k, 0.06 * k, 6)
-      .tube(col, [x, at(0.24), z], [x, at(0.58), z], 0.15 * k, 0.125 * k, 9)
-      .tube(col, [x, at(0.58), z], [x, at(0.7), z], 0.125 * k, 0.05 * k, 9)
+    for (const s of [-1, 1]) {
+      this.tube("t#3a404c", [x, at(0.03), z + s * 0.062 * k], [x, at(0.3), z + s * 0.055 * k], 0.048 * k, 0.062 * k, 6)
+        .ball("t#14151a", x + 0.03 * k, at(0.028), z + s * 0.064 * k, 0.07 * k, 0.032 * k, 0.045 * k, 6, 4);
+      if (s === without) continue;
+      this.tube(col, [x, at(0.64), z + s * 0.13 * k], [x + 0.015 * k, at(0.38), z + s * 0.19 * k], 0.046 * k, 0.036 * k, 6)
+        .ball(skin, x + 0.015 * k, at(0.355), z + s * 0.192 * k, 0.034 * k, 0.038 * k, 0.03 * k, 6, 4);
+    }
+    this.tube(col, [x, at(0.24), z], [x, at(0.58), z], 0.14 * k, 0.12 * k, 9)
+      .tube(col, [x, at(0.58), z], [x, at(0.7), z], 0.12 * k, 0.05 * k, 9)
       .ball(skin, x, at(0.8), z, 0.085 * k, 0.1 * k, 0.085 * k, 8, 6);
     return this;
   }
