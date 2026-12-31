@@ -38,8 +38,10 @@ export async function runChecks(works: WorkConfig[], kv: Store, open: boolean, n
       const c = (services[w.id] = tally(old, ok, expected, now));
       if (old?.down && !c.down && !expected) past.unshift({ work: w.id, text: "", from: old.down, until: now });
     }));
-  const same = JSON.stringify(services) === JSON.stringify(Object.fromEntries(list.map((w) => [w.id, was.services[w.id]])));
+  // Answers arrive in any order. What is compared and written is in list order, or a run with nothing new looks like a change.
+  const found = Object.fromEntries(list.map((w) => [w.id, services[w.id]]));
+  const same = JSON.stringify(found) === JSON.stringify(Object.fromEntries(list.map((w) => [w.id, was.services[w.id]])));
   // KV's free plan allows 1,000 writes a day: nothing is written while nothing changes, apart from a sign of life
   if (same && now - was.at < SIGN) return was;
-  return writeChecks(kv, { rev: was.rev + 1, at: now, services: Object.fromEntries(list.map((w) => [w.id, services[w.id]])), past: past.sort((a, b) => b.until - a.until).slice(0, KEEP) }, now);
+  return writeChecks(kv, { rev: was.rev + 1, at: now, services: found, past: past.sort((a, b) => b.until - a.until).slice(0, KEEP) }, now);
 }
