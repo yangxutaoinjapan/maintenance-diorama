@@ -213,3 +213,12 @@ test("publishing: from the admin page to the page and the status API", () => own
   assert.equal((await status("/admin", env, post({ do: "done", id: state.list[0].id, rev: 1 }, jwt))).status, 200);
   assert.equal((await (await status("/__maintenance/status.json", env)).json()).status, "ok");
 })));
+
+test("a page the Worker writes loads only its own, and nobody may frame it", () => own({}, async () => {
+  for (const r of [await get(), await status()]) {
+    const csp = r.headers.get("content-security-policy"), html = await r.text(), nonce = csp.match(/'nonce-([a-f0-9]+)'/)[1];
+    assert.ok(html.includes(`<script nonce="${nonce}">window.MAINTENANCE=`) && !html.includes("<script>"));
+    assert.match(csp, /^default-src 'none';.*frame-ancestors 'none'$/);
+    assert.deepEqual([r.headers.get("x-frame-options"), r.headers.get("referrer-policy")], ["DENY", "no-referrer"]);
+  }
+}));

@@ -58,6 +58,22 @@ function logo(id: string): Response {
 }
 const sceneSrc = `${SCENE_PATH}?v=${(SCENE as string).length}`;
 
+// A page the Worker writes itself loads only its own files and its own inline script, and nobody may frame it. Cloudflare
+// copies the nonce onto the script it adds at the edge. A request passed to the origin keeps the origin's headers.
+function guarded(body: string, status: number, headers: Record<string, string>): Response {
+  const nonce = crypto.randomUUID().replace(/-/g, "");
+  return new Response(body.replace(/<script>/g, `<script nonce="${nonce}">`), {
+    status,
+    headers: {
+      ...headers,
+      "content-type": "text/html; charset=utf-8",
+      "content-security-policy": `default-src 'none'; script-src 'self' 'nonce-${nonce}'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'`,
+      "x-frame-options": "DENY",
+      "referrer-policy": "no-referrer",
+    },
+  });
+}
+
 // The platform's own address. It never answers 503: the page itself is not what is down.
 async function platformPage(req: Request, env: Env, url: URL): Promise<Response> {
   if (url.pathname === "/admin" || url.pathname === "/admin/") return admin(req, config, env.STATUS, isOn(env));
@@ -78,7 +94,7 @@ async function platformPage(req: Request, env: Env, url: URL): Promise<Response>
   }
   if (url.pathname !== "/") return Response.redirect(new URL("/", url).href, 302);
   const html = renderPage({ config, host: url.hostname.toLowerCase(), acceptLanguage, lang, from, until, works: env.MAINTENANCE_WORKS, known: await known(), open, now, live: PAGE_PATH, logoSrc, sceneSrc });
-  return new Response(html, { headers: { "content-type": "text/html; charset=utf-8", "cache-control": "no-store", "x-robots-tag": "noindex" } });
+  return guarded(html, 200, { "cache-control": "no-store", "x-robots-tag": "noindex" });
 }
 
 export default {
@@ -138,11 +154,10 @@ export default {
       logoSrc,
       sceneSrc,
     });
-    const type = { "content-type": "text/html; charset=utf-8" };
     if (building) {
       const { "retry-after": _, ...rest } = headers;
-      return new Response(html, { headers: { ...rest, ...type } });
+      return guarded(html, 200, rest);
     }
-    return new Response(html, { status: 503, headers: { ...headers, ...type } });
+    return guarded(html, 503, headers);
   },
 };
